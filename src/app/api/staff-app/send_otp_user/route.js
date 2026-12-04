@@ -1,15 +1,10 @@
-import crypto from 'crypto';
 import { connectDB } from '@/lib/db';
 import Staff from '@/models/Staff';
-import { sendOtpSms } from '@/lib/sms';
-import { readFields, reply, tokenOk, tenDigits, hashOtp, istDay, handle } from '@/lib/staffApp';
+import LoginOtp from '@/models/LoginOtp';
+import { sendThrottledOtp } from '@/lib/loginOtp';
+import { readFields, reply, tokenOk, tenDigits, handle } from '@/lib/staffApp';
 
 export const dynamic = 'force-dynamic';
-
-/** Most OTPs one number can ask for in a day. */
-const OTP_DAILY_LIMIT = 5;
-/** How long a sent OTP stays usable. */
-const OTP_TTL_MS = 10 * 60 * 1000;
 
 /**
  * POST /api/staff-app/send_otp_user — staff login, step 1.
@@ -19,6 +14,10 @@ const OTP_TTL_MS = 10 * 60 * 1000;
  *
  * {"error":false,"msg":"OTP Sent Successfully! Please wait while delivering."}
  * {"error":true,"msg":"..."}
+ *
+ * The code goes out through the same OTP service the website's user and
+ * lawyer logins use (lib/loginOtp), with the same limits: 30 seconds between
+ * codes and five an hour per number.
  */
 export async function POST(request) {
   return handle(async () => {
@@ -33,7 +32,7 @@ export async function POST(request) {
     }
 
     await connectDB();
-    const staff = await Staff.findOne({ mobile });
+    const staff = await Staff.findOne({ mobile }).select('status').lean();
     if (!staff) {
       return reply({ error: true, msg: 'This mobile number is not registered. Please contact IT Department.' });
     }
@@ -41,19 +40,10 @@ export async function POST(request) {
       return reply({ error: true, msg: 'Your account is blocked. Please contact IT Department.' });
     }
 
-    const today = istDay();
-    if (staff.otpDay === today && staff.otpCount >= OTP_DAILY_LIMIT) {
-      return reply({ error: true, msg: "You have reached today's OTP limit. Please try again tomorrow." });
+    const sent = await sendThrottledOtp(LoginOtp, mobile);
+    if (!sent.ok) {
+      return reply({ error: true, msg: sent.body?.message || 'Something went wrong! Please try again.' });
     }
-
-    const otp = String(crypto.randomInt(1000, 10000));
-    staff.otpHash = hashOtp(staff._id, otp);
-    staff.otpExpiresAt = new Date(Date.now() + OTP_TTL_MS);
-    staff.otpCount = staff.otpDay === today ? staff.otpCount + 1 : 1;
-    staff.otpDay = today;
-    await staff.save();
-
-    await sendOtpSms({ phone: mobile, otp });
     return reply({ error: false, msg: 'OTP Sent Successfully! Please wait while delivering.' });
   });
 }

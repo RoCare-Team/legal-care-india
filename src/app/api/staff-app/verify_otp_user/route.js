@@ -1,7 +1,8 @@
-import crypto from 'crypto';
 import { connectDB } from '@/lib/db';
 import Staff from '@/models/Staff';
-import { readFields, reply, tokenOk, tenDigits, hashOtp, handle } from '@/lib/staffApp';
+import LoginOtp from '@/models/LoginOtp';
+import { checkThrottledOtp } from '@/lib/loginOtp';
+import { readFields, reply, tokenOk, tenDigits, handle } from '@/lib/staffApp';
 
 export const dynamic = 'force-dynamic';
 
@@ -17,8 +18,10 @@ export const dynamic = 'force-dynamic';
  * {"error":false,"msg":"OTP Verified Successfully",
  *  "User Details":{"user_id":"..","user_name":"..","user_type":"..","status":"..","block_status":".."}}
  *
- * user_id is the staff member's id (a 24-character string). The app sends it,
- * with the same device_id, on every call-tracker request.
+ * The code is checked by the same OTP service that sent it (lib/loginOtp),
+ * five wrong tries per code. user_id is the staff member's id (a
+ * 24-character string); the app sends it, with the same device_id, on every
+ * call-tracker request.
  */
 export async function POST(request) {
   return handle(async () => {
@@ -40,30 +43,21 @@ export async function POST(request) {
     if (!staff) {
       return reply({ error: true, msg: 'This mobile number is not registered. Please contact IT Department.' });
     }
+    if (staff.status !== 'active') {
+      return reply({ error: true, msg: 'Your account is blocked. Please contact IT Department.' });
+    }
 
-    const expected = staff.otpHash || '';
-    const given = hashOtp(staff._id, otp);
-    const valid =
-      expected.length === given.length &&
-      crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(given)) &&
-      staff.otpExpiresAt && staff.otpExpiresAt > new Date();
-    if (!valid) return reply({ error: true, msg: 'Invalid OTP!' });
-
-    // One use only: cleared on the condition it is still the same code, so two
-    // requests at once cannot both get in.
-    const now = new Date();
-    const cleared = await Staff.updateOne(
-      { _id: staff._id, otpHash: expected },
-      { $set: { otpHash: '', otpExpiresAt: null, lastLoginAt: now } }
-    );
-    if (cleared.modifiedCount !== 1) return reply({ error: true, msg: 'Invalid OTP!' });
+    const checked = await checkThrottledOtp(LoginOtp, mobile, otp);
+    if (!checked.ok) {
+      const locked = checked.body?.error === 'locked';
+      return reply({ error: true, msg: locked ? checked.body.message : 'Invalid OTP!' });
+    }
 
     // Same staff + same app type: replace the device, otherwise add one.
-    if (deviceId) {
-      const devices = (staff.devices || []).filter((d) => d.appType !== appType);
-      devices.push({ deviceId, appType, updatedAt: now });
-      await Staff.updateOne({ _id: staff._id }, { $set: { devices } });
-    }
+    const now = new Date();
+    const devices = (staff.devices || []).filter((d) => d.appType !== appType);
+    if (deviceId) devices.push({ deviceId, appType, updatedAt: now });
+    await Staff.updateOne({ _id: staff._id }, { $set: { devices, lastLoginAt: now } });
 
     return reply({
       error: false,
@@ -72,8 +66,8 @@ export async function POST(request) {
         user_id: String(staff._id),
         user_name: staff.name,
         user_type: staff.role || 'sales',
-        status: staff.status === 'active' ? '1' : '0',
-        block_status: staff.status === 'blocked' ? '1' : '0',
+        status: '1',
+        block_status: '0',
       },
     });
   });

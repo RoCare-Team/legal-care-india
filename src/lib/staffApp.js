@@ -75,11 +75,6 @@ export function tenDigits(value) {
   return digits.length === 10 ? digits : '';
 }
 
-export function hashOtp(staffId, otp) {
-  const secret = process.env.JWT_SECRET || 'staff-otp';
-  return crypto.createHmac('sha256', secret).update(`${staffId}:${otp}`).digest('hex');
-}
-
 /** Today's date in India, as YYYY-MM-DD. */
 export function istDay(date = new Date()) {
   return new Date(date.getTime() + 330 * 60 * 1000).toISOString().slice(0, 10);

@@ -50,7 +50,7 @@ export async function PATCH(request) {
   }
   await connectDB();
   // Blocking clears the devices, so the app is sent back to the OTP screen on its next request.
-  const update = status === 'blocked' ? { status, devices: [], otpHash: '' } : { status };
+  const update = status === 'blocked' ? { status, devices: [] } : { status };
   const res = await Staff.updateOne({ _id: id }, { $set: update });
   if (!res.matchedCount) return NextResponse.json({ error: 'Staff member not found.' }, { status: 404 });
   return NextResponse.json({ ok: true });
