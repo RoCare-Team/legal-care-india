@@ -1,4 +1,4 @@
-import { LayoutDashboard, Scale, Users, Star, Building2, MessagesSquare, PhoneCall, Newspaper, Mail, IndianRupee, Landmark, Mic, FileSearch, Smartphone } from 'lucide-react';
+import { LayoutDashboard, Scale, Users, Star, Building2, MessagesSquare, PhoneCall, Newspaper, Mail, IndianRupee, Landmark, Mic, FileSearch, Smartphone, Headset, UserCog } from 'lucide-react';
 
 /** Navigation for the admin panel, shared by the sidebar and mobile nav. */
 export const ADMIN_NAV = [
@@ -13,6 +13,8 @@ export const ADMIN_NAV = [
   { label: 'Contact', href: '/admin/contacts', icon: Mail },
   { label: 'Call Recordings', href: '/admin/recordings', icon: Mic },
   { label: 'Phone Calls', href: '/admin/calls', icon: PhoneCall },
+  { label: 'Call Tracker', href: '/admin/call-tracker', icon: Headset },
+  { label: 'Staff', href: '/admin/staff', icon: UserCog },
   { label: 'Cities', href: '/admin/cities', icon: Building2 },
   { label: 'Blogs', href: '/admin/blogs', icon: Newspaper },
   { label: 'Testimonials', href: '/admin/testimonials', icon: Star },
