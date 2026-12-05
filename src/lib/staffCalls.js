@@ -3,6 +3,7 @@ import { connectDB } from '@/lib/db';
 import Staff from '@/models/Staff';
 import StaffCall from '@/models/StaffCall';
 import { istDay } from '@/lib/staffApp';
+import { STAFF_ROLE_KEYS } from '@/constants/staffRoles';
 
 /** The report's filters, read from the page's query string. Dates are India days. */
 export function readCallFilters(sp = {}) {
@@ -12,6 +13,7 @@ export function readCallFilters(sp = {}) {
     from: day(sp.from) || today,
     to: day(sp.to) || today,
     staff: mongoose.Types.ObjectId.isValid(sp.staff) ? String(sp.staff) : '',
+    role: STAFF_ROLE_KEYS.includes(sp.role) ? sp.role : '',
     customer: String(sp.customer || '').replace(/\D/g, '').slice(-10),
     direction: ['incoming', 'outgoing', 'missed', 'rejected', 'other'].includes(sp.direction) ? sp.direction : '',
     status: ['connected', 'not_connected', 'busy', 'no_answer', 'other'].includes(sp.status) ? sp.status : '',
@@ -47,13 +49,20 @@ function toMatch(f) {
 export async function adminStaffCallReport(filters, { page = 1, perPage = 50 } = {}) {
   await connectDB();
   const match = toMatch(filters);
+  // A role narrows to the staff who hold it (and to the one chosen, if any).
+  if (filters.role) {
+    const ids = (await Staff.find({ role: filters.role }).select('_id').lean()).map((s) => s._id);
+    match.staff = filters.staff
+      ? { $in: ids.filter((id) => String(id) === filters.staff) }
+      : { $in: ids };
+  }
 
   const [rows, total, sums, staff] = await Promise.all([
     StaffCall.find(match)
       .sort({ startTime: -1 })
       .skip((page - 1) * perPage)
       .limit(perPage)
-      .populate('staff', 'name mobile')
+      .populate('staff', 'name mobile role')
       .lean(),
     StaffCall.countDocuments(match),
     StaffCall.aggregate([
@@ -70,7 +79,7 @@ export async function adminStaffCallReport(filters, { page = 1, perPage = 50 } =
         },
       },
     ]),
-    Staff.find({}).sort({ name: 1 }).select('name mobile').lean(),
+    Staff.find({}).sort({ name: 1 }).select('name mobile role').lean(),
   ]);
 
   const t = sums[0] || {};
@@ -79,6 +88,7 @@ export async function adminStaffCallReport(filters, { page = 1, perPage = 50 } =
       id: String(r._id),
       callId: r.callId,
       staffName: r.staff?.name || '—',
+      staffRole: r.staff?.role || '',
       staffMobile: r.userMobile || r.staff?.mobile || '',
       customerName: r.customerName || '',
       customerMobile: r.customerMobile,
@@ -101,6 +111,6 @@ export async function adminStaffCallReport(filters, { page = 1, perPage = 50 } =
       recordings: t.recordings || 0,
       followUps: t.followUps || 0,
     },
-    staff: staff.map((s) => ({ id: String(s._id), name: s.name, mobile: s.mobile })),
+    staff: staff.map((s) => ({ id: String(s._id), name: s.name, mobile: s.mobile, role: s.role || '' })),
   };
 }

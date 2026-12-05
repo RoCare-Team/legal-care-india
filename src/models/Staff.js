@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { STAFF_ROLE_KEYS, DEFAULT_STAFF_ROLE } from '@/constants/staffRoles';
 
 const { Schema } = mongoose;
 
@@ -24,7 +25,8 @@ const StaffSchema = new Schema(
     name: { type: String, required: true, trim: true },
     /** 10 digits, no country code. */
     mobile: { type: String, required: true, unique: true, trim: true },
-    role: { type: String, default: 'sales', trim: true },
+    /** See constants/staffRoles. */
+    role: { type: String, enum: STAFF_ROLE_KEYS, default: DEFAULT_STAFF_ROLE },
     status: { type: String, enum: ['active', 'blocked'], default: 'active' },
 
     /** One entry per app type, as verify_otp_user saves it. */

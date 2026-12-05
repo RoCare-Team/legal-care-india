@@ -4,6 +4,7 @@ import { AdminPageHeader } from '@/components/admin/DataTable';
 import Pagination from '@/components/admin/Pagination';
 import { adminStaffCallReport, readCallFilters } from '@/lib/staffCalls';
 import { formatIst } from '@/lib/staffApp';
+import { STAFF_ROLES, staffRoleLabel } from '@/constants/staffRoles';
 
 export const metadata = { title: 'Call Tracker Report', robots: { index: false, follow: false } };
 export const dynamic = 'force-dynamic';
@@ -86,6 +87,12 @@ export default async function CallTrackerPage({ searchParams }) {
               {data.staff.map((s) => <option key={s.id} value={s.id}>{s.name} ({s.mobile})</option>)}
             </select>
           </Field>
+          <Field label="Role">
+            <select name="role" defaultValue={filters.role} className={input}>
+              <option value="">All roles</option>
+              {STAFF_ROLES.map((r) => <option key={r.key} value={r.key}>{r.label}</option>)}
+            </select>
+          </Field>
           <Field label="Customer mobile"><input name="customer" defaultValue={filters.customer} placeholder="Full or last digits" className={input} /></Field>
           <Field label="Direction">
             <select name="direction" defaultValue={filters.direction} className={input}>
@@ -157,7 +164,7 @@ export default async function CallTrackerPage({ searchParams }) {
                 <tr key={r.id} className="align-top">
                   <td className="px-3 py-3 text-ink/45">{(page - 1) * PER_PAGE + i + 1}</td>
                   <td className="whitespace-nowrap px-3 py-3 text-ink/75">{formatIst(r.startTime)}</td>
-                  <td className="px-3 py-3"><p className="font-semibold text-ink">{r.staffName}</p><p className="text-[12px] text-ink/50">{r.staffMobile}</p></td>
+                  <td className="px-3 py-3"><p className="font-semibold text-ink">{r.staffName}</p><p className="text-[12px] text-ink/50">{r.staffMobile}</p>{r.staffRole && <p className="mt-0.5 inline-flex rounded-md bg-primary/[0.07] px-1.5 py-0.5 text-[11px] font-semibold text-primary">{staffRoleLabel(r.staffRole)}</p>}</td>
                   <td className="px-3 py-3"><p className="font-semibold text-ink">{r.customerMobile}</p>{r.customerName && <p className="text-[12px] text-ink/50">{r.customerName}</p>}</td>
                   <td className="px-3 py-3"><span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11.5px] font-semibold ring-1 ring-inset ${dir.tone}`}><DirIcon className="h-3 w-3" aria-hidden="true" />{dir.label}</span></td>
                   <td className="px-3 py-3"><span className={`inline-flex rounded-full px-2 py-0.5 text-[11.5px] font-semibold ring-1 ring-inset ${st.tone}`}>{st.label}</span></td>

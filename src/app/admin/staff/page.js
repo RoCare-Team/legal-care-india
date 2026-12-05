@@ -9,11 +9,12 @@ export const dynamic = 'force-dynamic';
 /** Admin → Staff: who may sign in to the call tracker app. */
 export default async function StaffPage() {
   await connectDB();
-  const rows = await Staff.find({}).sort({ createdAt: -1 }).select('name mobile status lastLoginAt createdAt').lean();
+  const rows = await Staff.find({}).sort({ createdAt: -1 }).select('name mobile role status lastLoginAt createdAt').lean();
   const staff = rows.map((s) => ({
     id: String(s._id),
     name: s.name,
     mobile: s.mobile,
+    role: s.role || 'sales',
     status: s.status,
     lastLoginAt: s.lastLoginAt ? s.lastLoginAt.toISOString() : null,
     createdAt: s.createdAt ? s.createdAt.toISOString() : null,

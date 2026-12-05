@@ -14,6 +14,7 @@ export const metadata = createMetadata({
   noindex: true,
 });
 
+
 export default async function AccountPage() {
   const id = await getSessionUserId();
   if (!id) redirect('/user/login');
