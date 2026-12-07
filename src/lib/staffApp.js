@@ -69,6 +69,36 @@ export function tokenOk(token) {
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
+/** Audio a call recording may be, by file extension. */
+export const RECORDING_TYPES = {
+  m4a: 'audio/mp4',
+  mp3: 'audio/mpeg',
+  amr: 'audio/amr',
+  aac: 'audio/aac',
+  wav: 'audio/wav',
+  '3gp': 'audio/3gpp',
+  ogg: 'audio/ogg',
+  opus: 'audio/ogg',
+};
+
+/** Largest recording sent straight to S3 (the presigned route). */
+export const MAX_S3_RECORDING_MB = 50;
+
+/**
+ * Where a call's recordings live in S3: one folder a month, the call id in the
+ * name, and 128 random bits after it. The random part is what keeps a
+ * recording private if the bucket allows public reads (the shared LimbuAI
+ * bucket does): nobody can guess a URL they were not given.
+ */
+export const RECORDING_PREFIX = 'staff-call-recordings/';
+export function safeCallId(callId) {
+  return String(callId).replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 80);
+}
+export function recordingKey(callId, ext) {
+  const nonce = crypto.randomBytes(16).toString('hex');
+  return `${RECORDING_PREFIX}${istDay().slice(0, 7)}/${safeCallId(callId)}_${Date.now()}_${nonce}.${ext}`;
+}
+
 /** Last ten digits of a phone number, or '' if there are not ten. */
 export function tenDigits(value) {
   const digits = String(value || '').replace(/\D/g, '').slice(-10);

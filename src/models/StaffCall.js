@@ -30,8 +30,9 @@ const StaffCallSchema = new Schema(
     simSlot: { type: String, default: null },
 
     recordingStatus: { type: String, enum: ['found', 'missing', 'notNeeded'], default: 'notNeeded' },
-    /** Set once the audio is on the server. */
+    /** Set once the audio is on the server. `key` is its path in S3; empty means it is in StaffCallRecording. */
     recording: {
+      key: { type: String, default: '' },
       ext: { type: String, default: '' },
       contentType: { type: String, default: '' },
       size: { type: Number, default: 0 },

@@ -2,14 +2,19 @@ import { NextResponse } from 'next/server';
 import mongoose from 'mongoose';
 import { getAdminSession } from '@/lib/admin';
 import { connectDB } from '@/lib/db';
+import StaffCall from '@/models/StaffCall';
 import StaffCallRecording from '@/models/StaffCallRecording';
+import { presignGet } from '@/lib/s3';
 
 export const dynamic = 'force-dynamic';
 
 /**
  * GET /api/admin/staff-calls/[id]/recording — a staff call's audio, for the
- * Call Tracker report's player. Admin-only. Answers Range requests, which is
- * what lets the player seek.
+ * Call Tracker report's player. Admin-only.
+ *
+ * A recording in S3 is a redirect to a ten-minute signed URL (S3 answers the
+ * player's Range requests itself). An older one kept in the database is
+ * served from here, Range requests included, which is what lets it seek.
  */
 export async function GET(request, { params }) {
   if (!(await getAdminSession())) return new NextResponse(null, { status: 401 });
@@ -17,6 +22,12 @@ export async function GET(request, { params }) {
   if (!mongoose.Types.ObjectId.isValid(id)) return new NextResponse(null, { status: 404 });
 
   await connectDB();
+  const call = await StaffCall.findById(id).select('recording').lean();
+  if (call?.recording?.key) {
+    const url = await presignGet(call.recording.key, { contentType: call.recording.contentType });
+    return NextResponse.redirect(url, 302);
+  }
+
   const rec = await StaffCallRecording.findOne({ call: id }).select('contentType ext data').lean();
   if (!rec) return new NextResponse(null, { status: 404 });
 
