@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { MapPin, Check, Star, ArrowRight, BriefcaseBusiness, Languages } from 'lucide-react';
 import { Avatar } from '@/components/ui';
 import { advocateProfilePath } from '@/utils/advocateUrl';
+import { experienceYears } from '@/utils/formatters';
 import { advocateRates, formatRate } from '@/constants/callRates';
 import CardContactActions from './CardContactActions';
 import PresenceIndicator from '@/components/consultation/PresenceIndicator';
@@ -69,7 +70,7 @@ export default function AdvocateGridCard({ advocate }) {
   const standing = [designation || 'Advocate', specializations[0]].filter(Boolean).join(' · ');
   const tags = specializations.slice(0, 2);
   const extraTags = Math.max(0, specializations.length - tags.length);
-  const experienceLabel = `${Math.max(0, Math.round(Number(experience) || 0))}+ yrs exp`;
+  const experienceLabel = `${experienceYears(experience)}+ yrs exp`;
   const languageLabel = languages.length
     ? languages.slice(0, 2).join(', ') + (languages.length > 2 ? ` +${languages.length - 2}` : '')
     : '';

@@ -39,8 +39,22 @@ export function pluralize(count, singular, plural = `${singular}s`) {
  * @param {number} years
  * @returns {string}
  */
+/**
+ * Years of practice from what a lawyer typed. Some enter the year they began
+ * ("2011") in the years box; that reads as years since then, not 2011 years.
+ * @param {number|string} value
+ * @returns {number}
+ */
+export function experienceYears(value) {
+  const n = Math.round(Number(value) || 0);
+  const thisYear = new Date().getFullYear();
+  if (n >= 1950 && n <= thisYear) return thisYear - n;
+  return Math.max(0, Math.min(n, 70));
+}
+
 export function formatExperience(years = 0) {
-  return `${years}+ ${years === 1 ? 'year' : 'years'} experience`;
+  const y = experienceYears(years);
+  return `${y}+ ${y === 1 ? 'year' : 'years'} experience`;
 }
 
 /**

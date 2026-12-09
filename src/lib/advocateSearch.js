@@ -1,6 +1,7 @@
 import { servesCity } from '@/utils/advocateCity';
 import { activePlan } from '@/constants/membershipPlans';
 import { getSubServices } from '@/data/categories';
+import { experienceYears } from '@/utils/formatters';
 
 /**
  * The directory's filter and sort rules, in one place.
@@ -154,54 +155,83 @@ export function bySpecialism({ service, subService } = {}) {
 }
 
 /**
+ * How good a match a lawyer is, 0–1, before anyone filters: the "Most relevant"
+ * order inside a plan tier. A weighted blend rather than one field after
+ * another, so no single number can bury everything else:
+ *
+ *   reviews     35%  a Bayesian average rating (a lone 5★ is pulled towards the
+ *                    3.5 a new lawyer starts at) plus how many reviews there are
+ *   experience  25%  years, counted up to 25
+ *   online now  25%  someone who can answer right now
+ *   photo       15%  a profile with a face
+ *
+ * `online` is only known in the browser (presence); without it that part is 0
+ * for everyone and the rest decide.
+ *
+ * @param {object} a  a card/public advocate
+ * @param {{online?: boolean}} [opts]
+ */
+export function relevanceScore(a, { online = false } = {}) {
+  const reviews = Math.max(0, Number(a?.reviews) || 0);
+  const rating = Math.min(5, Math.max(0, Number(a?.rating) || 0));
+  const PRIOR_REVIEWS = 5;
+  const PRIOR_RATING = 3.5;
+  const bayes = (rating * reviews + PRIOR_RATING * PRIOR_REVIEWS) / (reviews + PRIOR_REVIEWS);
+  const quality = (bayes - 1) / 4;                       // 0–1
+  const volume = Math.min(1, Math.log10(reviews + 1) / 2); // 100 reviews = full
+  const years = Math.min(25, experienceYears(a?.experience)) / 25;
+
+  return (
+    0.25 * quality +
+    0.10 * volume +
+    0.25 * years +
+    0.25 * (online ? 1 : 0) +
+    0.15 * (a?.photo ? 1 : 0)
+  );
+}
+
+/**
  * Order a copy of the list.
  *
  * Membership comes first, always: Premium above Professional above Starter,
  * which is the order of what they cost. That is what the plan is sold on, and
  * a placement that only held on the default view is not the placement a lawyer
- * paid ₹499 for.
+ * paid for.
  *
  * The chosen sort then orders lawyers *within* each tier. So "Highest rated"
  * gives the best-rated Premium lawyers, then the best-rated Professional ones,
  * then the best-rated free ones — every tier sorted as asked, the tiers
  * themselves in paid order.
  *
- * The cost of this is worth stating plainly: "Rate: low to high" no longer
- * returns the cheapest lawyer first if a dearer one has paid for placement.
- * The control still sorts, but it sorts inside a group the visitor cannot see.
- *
- * "Relevance" is rating × reviews: a lawyer with 4.9 from forty clients is a
- * better answer than one with a lone five-star review, and sorting on the
- * average alone puts them the other way round. When the list is narrowed to a
- * practice area or a matter, relevance first means fit — see `bySpecialism` —
- * and rating × reviews then breaks ties.
+ * "Most relevant" is relevanceScore — reviews, experience, being online and a
+ * photo, weighed together. When the list is narrowed to a practice area or a
+ * matter, fit to it comes first (see `bySpecialism`) and the score after.
  *
  * @param {Array} list
  * @param {string} sort  one of ADVOCATE_SORTS
- * @param {{service?: string, subService?: string}} [context]  what the list is narrowed to
+ * @param {{service?: string, subService?: string, isOnline?: (a: object) => boolean}} [context]
+ *   what the list is narrowed to, and who is online (browser only)
  */
 export function sortAdvocates(list, sort, context = {}) {
   const specialism = bySpecialism(context);
+  const isOnline = context.isOnline || (() => false);
+  const score = new Map(list.map((a) => [a, relevanceScore(a, { online: isOnline(a) })]));
   // Within a tier. Returns 0 for "these two are equally good by this sort",
   // which leaves their existing order alone.
   const within = (a, b) => {
     switch (sort) {
       case 'rating':
-        return b.rating - a.rating;
+        return b.rating - a.rating || b.reviews - a.reviews;
       case 'experience':
-        return b.experience - a.experience;
+        return experienceYears(b.experience) - experienceYears(a.experience);
       case 'fee-low':
         return a.consultationFee - b.consultationFee;
       case 'fee-high':
         return b.consultationFee - a.consultationFee;
       default:
-        return specialism(a, b) || b.rating * b.reviews - a.rating * a.reviews;
+        return specialism(a, b) || score.get(b) - score.get(a);
     }
   };
 
-  // Lawyers with a photograph always come before those without, under every
-  // sort — a page of initials reads as an empty directory. Then plan, then
-  // the chosen sort.
-  const photo = (x) => (x.photo ? 1 : 0);
-  return [...list].sort((a, b) => photo(b) - photo(a) || planRank(b) - planRank(a) || within(a, b));
+  return [...list].sort((a, b) => planRank(b) - planRank(a) || within(a, b));
 }

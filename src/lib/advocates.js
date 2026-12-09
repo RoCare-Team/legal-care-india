@@ -7,6 +7,7 @@ import Advocate from '@/models/Advocate';
 import { slugify } from '@/utils/slugify';
 import { advocateProfilePath, parseAdvocateParam } from '@/utils/advocateUrl';
 import { inPersonOffer } from '@/utils/officeTiming';
+import { sortAdvocates } from '@/lib/advocateSearch';
 
 /**
  * Public lawyer reads are cached and tagged so pages can render statically
@@ -398,21 +399,23 @@ const _getAllAdvocates = unstable_cache(
         },
       },
       { $project: { photo: 0, coverImage: 0, gallery: 0, passwordHash: 0 } },
-      // Lawyers with a photograph first, then newest registrations, so a
-      // freshly registered lawyer shows up early in the directory and the
-      // featured slider without a wall of initials leading the page.
-      { $sort: { hasPhoto: -1, createdAt: -1 } },
+      // Newest first as the tie-break under the ranking below.
+      { $sort: { createdAt: -1 } },
     ]);
 
-    return rows.map((r) => {
+    const list = rows.map((r) => {
       const profile = toPublicAdvocate(buildAdvocateProfile(serialize(r)));
       profile.photo = r.hasPhoto ? advocatePhotoUrl(r._id, r.updatedAt) : '';
       return profile;
     });
+    // The directory's standard order: paid plans first, then the relevance
+    // score (reviews, experience, photo) — the same ranking the pages apply,
+    // so the home band's first twelve are the best twelve.
+    return sortAdvocates(list, 'relevance');
   },
-  // v4: only a real image counts as a photo, and photo-first order; a new key
-  // so lists cached before that are not served after a deploy.
-  ['all-advocates-public-v4'],
+  // v5: plan + relevance order; a new key so lists cached before that are not
+  // served after a deploy.
+  ['all-advocates-public-v5'],
   { revalidate: CACHE_TTL, tags: [ADVOCATES_TAG] }
 );
 

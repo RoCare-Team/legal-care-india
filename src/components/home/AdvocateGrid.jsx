@@ -5,7 +5,8 @@ import { ArrowUpDown, ChevronLeft, ChevronRight, MapPin } from 'lucide-react';
 import { Button } from '@/components/ui';
 import AdvocateGridCard from '@/components/cards/AdvocateGridCard';
 import { advocateRates } from '@/constants/callRates';
-import { planRank } from '@/lib/advocateSearch';
+import { planRank, relevanceScore } from '@/lib/advocateSearch';
+import { experienceYears } from '@/utils/formatters';
 import { useLocation } from '@/components/location/LocationProvider';
 import { usePresence } from '@/components/consultation/PresenceProvider';
 import Select from '@/components/ui/Select';
@@ -88,13 +89,14 @@ function railOrder(list, columns, rows) {
  * is the first list of lawyers anyone sees, so a placement that skipped it
  * would be missing from the most valuable page on the site.
  */
-function sortAdvocates(list, sort) {
+function sortAdvocates(list, sort, isOnline = () => false) {
+  const score = new Map(list.map((a) => [a, relevanceScore(a, { online: isOnline(a) })]));
   const within = (a, b) => {
     switch (sort) {
       case 'rating':
-        return b.rating - a.rating;
+        return b.rating - a.rating || b.reviews - a.reviews;
       case 'experience':
-        return b.experience - a.experience;
+        return experienceYears(b.experience) - experienceYears(a.experience);
       // Lawyers who quote nothing sort last either way: an unpriced profile is
       // not the cheapest one, it is one you have to ask.
       case 'fee-low':
@@ -102,22 +104,13 @@ function sortAdvocates(list, sort) {
       case 'fee-high':
         return feeOf(b) - feeOf(a);
       default:
-        // Relevance = the order the server sent (newest first), untouched.
-        return 0;
+        // Relevance: reviews, experience, being online now and a photo,
+        // weighed together (see relevanceScore).
+        return score.get(b) - score.get(a);
     }
   };
 
-  // A photograph first, under every sort — see photoFirst.
-  return photoFirst([...list].sort((a, b) => planRank(b) - planRank(a) || within(a, b)));
-}
-
-/**
- * Lawyers with a photograph ahead of those without, each group keeping its
- * order. Applied last, so nothing else — not even being online — lifts a card
- * of initials above a card with a face.
- */
-function photoFirst(list) {
-  return [...list.filter((a) => a.photo), ...list.filter((a) => !a.photo)];
+  return [...list].sort((a, b) => planRank(b) - planRank(a) || within(a, b));
 }
 
 /**
@@ -310,21 +303,12 @@ export default function AdvocateGrid({
     return list.filter((a) => presence.has(String(a._id || a.id || ''))).length;
   }, [list, presence]);
 
+  // Being online counts towards "Most relevant" (a quarter of the score) once
+  // the first presence poll lands; before that nobody is online and reviews,
+  // experience and photo decide. A sort the visitor picked ignores it.
   const sorted = useMemo(() => {
-    const byChosenOrder = sortAdvocates(list, sort);
-    // Online first, but only while the visitor has not asked for an order of
-    // their own: someone who picked "Highest rated" wants the highest rated at
-    // the top, not the highest rated who happens to be at their desk.
-    //
-    // Within each group the chosen order is untouched, so this is a partition
-    // rather than a re-sort — and before the first poll lands nobody counts as
-    // online, which leaves the order exactly as it was.
-    if (sort !== 'relevance' || !presence) return byChosenOrder;
-    const isOnline = (a) => presence.has(String(a._id || a.id || ''));
-    return photoFirst([
-      ...byChosenOrder.filter(isOnline),
-      ...byChosenOrder.filter((a) => !isOnline(a)),
-    ]);
+    const isOnline = (a) => Boolean(presence?.has(String(a._id || a.id || '')));
+    return sortAdvocates(list, sort, isOnline);
   }, [list, sort, presence]);
 
   // The desktop grid reads in its natural order; the rail has to be re-threaded

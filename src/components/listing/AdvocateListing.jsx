@@ -300,6 +300,7 @@ export default function AdvocateListing({
     return sortAdvocates(filtered, filters.sort, {
       service: filters.service,
       subService: filters.subService,
+      isOnline,
     });
   }, [advocates, filters, userLocation, presence]);
 
