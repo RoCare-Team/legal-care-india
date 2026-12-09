@@ -55,8 +55,13 @@ export async function POST(request) {
 
     // Same staff + same app type: replace the device, otherwise add one.
     const now = new Date();
-    const devices = (staff.devices || []).filter((d) => d.appType !== appType);
-    if (deviceId) devices.push({ deviceId, appType, updatedAt: now });
+    // The same phone signing in again keeps what it last reported about itself.
+    const previous = (staff.devices || []).find((d) => d.deviceId === deviceId);
+    const devices = (staff.devices || []).filter((d) => d.appType !== appType && d.deviceId !== deviceId);
+    if (deviceId) {
+      const kept = previous?.toObject ? previous.toObject() : previous || {};
+      devices.push({ ...kept, deviceId, appType, updatedAt: now });
+    }
     await Staff.updateOne({ _id: staff._id }, { $set: { devices, lastLoginAt: now } });
 
     return reply({

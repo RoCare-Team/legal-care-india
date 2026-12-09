@@ -1,5 +1,6 @@
 import { connectDB } from '@/lib/db';
 import StaffCall from '@/models/StaffCall';
+import Staff from '@/models/Staff';
 import { readFields, reply, authStaff, parseIst, handle, StaffAppReply } from '@/lib/staffApp';
 
 export const dynamic = 'force-dynamic';
@@ -8,6 +9,16 @@ const MAX_CALLS = 50;
 const DIRECTIONS = ['incoming', 'outgoing', 'missed', 'rejected', 'other'];
 const STATUSES = ['connected', 'not_connected', 'busy', 'no_answer', 'other'];
 const RECORDING = ['found', 'missing', 'notNeeded'];
+
+/** The phone's details the app sends with each batch: POST key → field, max length. */
+const PHONE_INFO = [
+  ['dialer_app', 'dialerApp', 100],
+  ['dialer_name', 'dialerName', 100],
+  ['phone_recorder', 'phoneRecorder', 30],
+  ['device_brand', 'deviceBrand', 50],
+  ['device_model', 'deviceModel', 50],
+  ['android_version', 'androidVersion', 20],
+];
 
 const pick = (v, allowed, fallback) => (allowed.includes(String(v ?? '').trim()) ? String(v).trim() : fallback);
 const txt = (v, max) => {
@@ -38,12 +49,31 @@ const txt = (v, max) => {
  *
  * The same call_id again updates its row: the number, direction and start
  * time never change, and an empty value never wipes a saved one.
+ *
+ * Optional, beside user_id / device_id (not inside "calls"): dialer_app,
+ * dialer_name, phone_recorder (on / off / some_calls / wrong_dialer /
+ * google_dialer_only / unknown), device_brand, device_model, android_version.
+ * Saved on this staff member's device, the latest value kept, with the time
+ * it arrived. An app that does not send them is answered exactly the same.
  */
 export async function POST(request) {
   return handle(async () => {
     const fields = await readFields(request);
     await connectDB();
     const { staff, deviceId } = await authStaff(fields);
+
+    // The phone's details, when this app version sends them.
+    const phoneInfo = {};
+    for (const [key, field, max] of PHONE_INFO) {
+      if (fields.has(key)) phoneInfo[`devices.$[d].${field}`] = fields.get(key).slice(0, max) || null;
+    }
+    if (Object.keys(phoneInfo).length) {
+      await Staff.updateOne(
+        { _id: staff._id },
+        { $set: { ...phoneInfo, 'devices.$[d].phoneInfoUpdatedAt': new Date() } },
+        { arrayFilters: [{ 'd.deviceId': deviceId }] }
+      ).catch((err) => console.error('save_call_details phone info', err));
+    }
 
     let calls;
     if (fields.get('calls') !== '') {

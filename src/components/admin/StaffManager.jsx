@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { Loader2, UserPlus } from 'lucide-react';
 import { formatDate } from '@/utils/formatters';
 import { STAFF_ROLES, DEFAULT_STAFF_ROLE } from '@/constants/staffRoles';
+import RecorderBadge from './RecorderBadge';
 
 /**
  * Admin → Staff: add a team member who may sign in to the call tracker app,
@@ -99,15 +100,15 @@ export default function StaffManager({ staff }) {
       </form>
 
       <div className="overflow-x-auto rounded-2xl border border-ink/8 bg-surface shadow-card">
-        <table className="w-full min-w-[760px] text-left text-sm">
+        <table className="w-full min-w-[900px] text-left text-sm">
           <thead className="border-b border-ink/8 bg-muted/50 text-[11.5px] uppercase tracking-wide text-ink/50">
             <tr>
-              {['Name', 'Mobile', 'Role', 'Status', 'Last login', 'Added', ''].map((h) => <th key={h} className="px-4 py-2.5 font-semibold">{h}</th>)}
+              {['Name', 'Mobile', 'Role', 'Status', 'Recorder', 'Last login', 'Added', ''].map((h) => <th key={h} className="px-4 py-2.5 font-semibold">{h}</th>)}
             </tr>
           </thead>
           <tbody className="divide-y divide-ink/6">
             {staff.length === 0 && (
-              <tr><td colSpan={7} className="px-4 py-10 text-center text-ink/45">No staff added yet.</td></tr>
+              <tr><td colSpan={8} className="px-4 py-10 text-center text-ink/45">No staff added yet.</td></tr>
             )}
             {staff.map((s) => (
               <tr key={s.id}>
@@ -131,6 +132,7 @@ export default function StaffManager({ staff }) {
                     {s.status === 'active' ? 'Active' : 'Blocked'}
                   </span>
                 </td>
+                <td className="px-4 py-3"><RecorderBadge device={s.device} details /></td>
                 <td className="px-4 py-3 text-ink/60">{s.lastLoginAt ? formatDate(s.lastLoginAt) : '—'}</td>
                 <td className="px-4 py-3 text-ink/60">{formatDate(s.createdAt)}</td>
                 <td className="px-4 py-3 text-right">

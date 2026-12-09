@@ -16,6 +16,20 @@ const StaffDeviceSchema = new Schema(
     deviceId: { type: String, required: true },
     appType: { type: String, default: 'crm' },
     updatedAt: { type: Date, default: Date.now },
+
+    // The phone, as save_call_details last reported it. All optional: an
+    // older app never sends them.
+    /** Default dialer package, e.g. com.android.contacts */
+    dialerApp: { type: String, default: null },
+    /** e.g. Phone */
+    dialerName: { type: String, default: null },
+    /** on / off / some_calls / wrong_dialer / google_dialer_only / unknown */
+    phoneRecorder: { type: String, default: null },
+    deviceBrand: { type: String, default: null },
+    deviceModel: { type: String, default: null },
+    androidVersion: { type: String, default: null },
+    /** When the six fields above were last sent. */
+    phoneInfoUpdatedAt: { type: Date, default: null },
   },
   { _id: false }
 );

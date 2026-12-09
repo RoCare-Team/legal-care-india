@@ -4,6 +4,7 @@ import Staff from '@/models/Staff';
 import StaffCall from '@/models/StaffCall';
 import { istDay } from '@/lib/staffApp';
 import { STAFF_ROLE_KEYS } from '@/constants/staffRoles';
+import { latestReportedDevice } from '@/components/admin/RecorderBadge';
 
 /** The report's filters, read from the page's query string. Dates are India days. */
 export function readCallFilters(sp = {}) {
@@ -62,7 +63,7 @@ export async function adminStaffCallReport(filters, { page = 1, perPage = 50 } =
       .sort({ startTime: -1 })
       .skip((page - 1) * perPage)
       .limit(perPage)
-      .populate('staff', 'name mobile role')
+      .populate('staff', 'name mobile role devices')
       .lean(),
     StaffCall.countDocuments(match),
     StaffCall.aggregate([
@@ -89,6 +90,8 @@ export async function adminStaffCallReport(filters, { page = 1, perPage = 50 } =
       callId: r.callId,
       staffName: r.staff?.name || '—',
       staffRole: r.staff?.role || '',
+      // The staff phone's recorder state now, as it last reported it.
+      staffDevice: ((d) => (d ? { phoneRecorder: d.phoneRecorder || null, dialerName: d.dialerName || null, dialerApp: d.dialerApp || null, deviceBrand: d.deviceBrand || null, deviceModel: d.deviceModel || null, androidVersion: d.androidVersion || null, phoneInfoUpdatedAt: d.phoneInfoUpdatedAt ? new Date(d.phoneInfoUpdatedAt).toISOString() : null } : null))(latestReportedDevice(r.staff?.devices)),
       staffMobile: r.userMobile || r.staff?.mobile || '',
       customerName: r.customerName || '',
       customerMobile: r.customerMobile,
