@@ -7,6 +7,7 @@ import {
   Scale, GraduationCap, Timer, Building2, AlignLeft,
 } from 'lucide-react';
 import Logo from '@/components/shared/Logo';
+import { trackMetaEvent } from '@/utils/metaPixel';
 import { PROFILE_STEPS } from '@/lib/profileCompletion';
 
 /**
@@ -77,6 +78,17 @@ export default function AccountDetailsStep({ phone, cities = [] }) {
         }
         return;
       }
+      // This endpoint only ever creates an account, so success here is a new
+      // lawyer — never a returning one signing in.
+      trackMetaEvent('CompleteRegistration', {
+        content_name: 'Lawyer account',
+        status: 'mobile_otp',
+        value: 1,
+        currency: 'INR',
+      });
+      // The navigation below would cancel the pixel's in-flight beacon.
+      await new Promise((resolve) => { setTimeout(resolve, 300); });
+
       // A full navigation, not a router push: the session cookie has just been
       // set and every server component on the next page needs to see it.
       window.location.href = payload.redirect || '/setup?new=1';

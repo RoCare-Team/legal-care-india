@@ -5,7 +5,6 @@ import Link from 'next/link';
 import {
   Phone, ArrowRight, RotateCw, ShieldCheck, Loader2, Check, Pencil,
 } from 'lucide-react';
-import { trackMetaEvent } from '@/utils/metaPixel';
 
 /**
  * How a lawyer gets into Justiceland — the whole of it.
