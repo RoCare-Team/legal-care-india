@@ -9,6 +9,7 @@ const MAX_CALLS = 50;
 const DIRECTIONS = ['incoming', 'outgoing', 'missed', 'rejected', 'other'];
 const STATUSES = ['connected', 'not_connected', 'busy', 'no_answer', 'other'];
 const RECORDING = ['found', 'missing', 'notNeeded'];
+const APP_VARIANTS = ['normal', 'recorder'];
 
 /** The phone's details the app sends with each batch: POST key → field, max length. */
 const PHONE_INFO = [
@@ -55,6 +56,9 @@ const txt = (v, max) => {
  * google_dialer_only / unknown), device_brand, device_model, android_version.
  * Saved on this staff member's device, the latest value kept, with the time
  * it arrived. An app that does not send them is answered exactly the same.
+ *
+ * app_variant, sent the same way: normal / recorder — which build of the app
+ * this is. Empty, missing or anything else is saved as normal.
  */
 export async function POST(request) {
   return handle(async () => {
@@ -63,17 +67,21 @@ export async function POST(request) {
     const { staff, deviceId } = await authStaff(fields);
 
     // The phone's details, when this app version sends them.
-    const phoneInfo = {};
+    const phoneInfo = {
+      'devices.$[d].appVariant': pick(fields.get('app_variant').toLowerCase(), APP_VARIANTS, 'normal'),
+    };
+    let reported = fields.has('app_variant');
     for (const [key, field, max] of PHONE_INFO) {
-      if (fields.has(key)) phoneInfo[`devices.$[d].${field}`] = fields.get(key).slice(0, max) || null;
+      if (!fields.has(key)) continue;
+      phoneInfo[`devices.$[d].${field}`] = fields.get(key).slice(0, max) || null;
+      reported = true;
     }
-    if (Object.keys(phoneInfo).length) {
-      await Staff.updateOne(
-        { _id: staff._id },
-        { $set: { ...phoneInfo, 'devices.$[d].phoneInfoUpdatedAt': new Date() } },
-        { arrayFilters: [{ 'd.deviceId': deviceId }] }
-      ).catch((err) => console.error('save_call_details phone info', err));
-    }
+    if (reported) phoneInfo['devices.$[d].phoneInfoUpdatedAt'] = new Date();
+    await Staff.updateOne(
+      { _id: staff._id },
+      { $set: phoneInfo },
+      { arrayFilters: [{ 'd.deviceId': deviceId }] }
+    ).catch((err) => console.error('save_call_details phone info', err));
 
     let calls;
     if (fields.get('calls') !== '') {

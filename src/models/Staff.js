@@ -28,7 +28,9 @@ const StaffDeviceSchema = new Schema(
     deviceBrand: { type: String, default: null },
     deviceModel: { type: String, default: null },
     androidVersion: { type: String, default: null },
-    /** When the six fields above were last sent. */
+    /** Which build of the app this is. An app that does not say is normal. */
+    appVariant: { type: String, enum: ['normal', 'recorder'], default: 'normal' },
+    /** When any of the fields above was last sent. */
     phoneInfoUpdatedAt: { type: Date, default: null },
   },
   { _id: false }

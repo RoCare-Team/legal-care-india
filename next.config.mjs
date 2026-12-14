@@ -40,9 +40,9 @@ const nextConfig = {
   distDir: process.env.NEXT_DIST_DIR || '.next',
   outputFileTracingRoot: import.meta.dirname,
 
-  // Allow request bodies up to 40 MB through the Next.js proxy
+  // Allow request bodies up to 40 MB through the Next.js middleware
   experimental: {
-    proxyClientMaxBodySize: "40mb",
+    middlewareClientMaxBodySize: "40mb",
   },
 
   images: {
