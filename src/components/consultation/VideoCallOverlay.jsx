@@ -91,7 +91,7 @@ export default function VideoCallOverlay({
     phase, endNote, busy, micOn, camOn, remoteLive, reconnecting,
     localVideoRef, remoteVideoRef,
     accept, reject, end, dismiss, toggleMic, toggleCam, flipCamera,
-    sharing, remoteSharing, shareError, canShare, startShare, stopShare,
+    sharing, sharingMonitor, remoteSharing, shareError, canShare, startShare, stopShare,
   } = call;
 
   if (phase === 'idle') return null;
@@ -105,6 +105,10 @@ export default function VideoCallOverlay({
     : undefined;
 
   const live = phase === 'connecting' || phase === 'connected';
+  // While we present, what we present takes the stage and their face steps
+  // aside. Left full-size, it is also what they would be sent back whenever the
+  // entire screen is shared with this page in view.
+  const presenting = sharing && !remoteSharing;
   const status =
     phase === 'calling' ? 'Ringing…'
       : phase === 'incoming' ? (video ? 'Incoming video call' : 'Incoming call')
@@ -137,10 +141,12 @@ export default function VideoCallOverlay({
               playsInline
               // A face fills the frame. A shared screen is shown whole, held
               // clear of the header and the controls so neither covers text.
-              className={`w-full ${
+              className={`${
                 remoteSharing
-                  ? 'absolute inset-x-0 top-[4.5rem] h-[calc(100%-13.75rem)] object-contain'
-                  : 'h-full bg-black object-cover'
+                  ? 'absolute inset-x-0 top-[4.5rem] h-[calc(100%-13.75rem)] w-full object-contain'
+                  : presenting
+                    ? 'absolute bottom-4 right-4 z-20 h-32 w-24 rounded-2xl bg-black object-cover shadow-2xl ring-2 ring-white/20 sm:right-6 sm:h-40 sm:w-28'
+                    : 'h-full w-full bg-black object-cover'
               } ${remoteLive ? '' : 'opacity-0'}`}
             />
             {!remoteLive && (
@@ -234,15 +240,34 @@ export default function VideoCallOverlay({
           </div>
         )}
 
+        {/* Sharing the entire screen: a preview of it here would be a picture of
+            itself, forever. Say what to do next instead. */}
+        {live && presenting && sharingMonitor && (
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 px-6 pb-28 pt-24 text-center">
+            <span className="grid h-20 w-20 place-items-center rounded-full bg-white/10 text-emerald-400 ring-4 ring-white/5">
+              <MonitorUp className="h-9 w-9" aria-hidden="true" />
+            </span>
+            <div className="max-w-md">
+              <h4 className="font-display text-2xl font-semibold text-white">Your entire screen is shared</h4>
+              <p className="mt-1.5 text-sm text-white/60">
+                Open the document you want to show. {otherName} sees everything on your screen,
+                including notifications, until you press Stop.
+              </p>
+            </div>
+          </div>
+        )}
+
         {/* Local preview — a picture-in-picture tile above the control bar.
             Audio-only has no camera feed to show here. */}
         {video && (live || phase === 'calling') && (
           <div
-            className={`absolute overflow-hidden rounded-2xl bg-black shadow-2xl ring-2 ring-white/20 ${
-              // Their screen is what matters — tuck ourselves beside the controls.
-              remoteSharing ? 'bottom-4 right-4 hidden h-24 w-32 lg:block'
-                : sharing ? 'bottom-28 right-4 h-24 w-40 sm:bottom-32 sm:right-6 sm:h-32 sm:w-56'
-                  : 'bottom-28 right-4 h-36 w-24 sm:bottom-32 sm:right-6 sm:h-48 sm:w-36'
+            className={`absolute overflow-hidden rounded-2xl shadow-2xl ring-2 ring-white/20 ${
+              sharing && sharingMonitor ? 'hidden'
+                // What we are presenting takes the stage, between header and controls.
+                : presenting ? 'inset-x-4 top-32 h-[calc(100%-17.75rem)] bg-black/40 sm:inset-x-40'
+                  // Their screen is what matters — tuck ourselves beside the controls.
+                  : remoteSharing ? 'bottom-4 right-4 hidden h-24 w-32 bg-black lg:block'
+                  : 'bg-black bottom-28 right-4 h-36 w-24 sm:bottom-32 sm:right-6 sm:h-48 sm:w-36'
             }`}
           >
             <video
@@ -339,7 +364,7 @@ export default function VideoCallOverlay({
 
       {/* Controls — a floating pill, like every calling app. */}
       {live && (
-        <div className={`pointer-events-none absolute inset-x-0 bottom-0 z-10 flex justify-center px-3 pb-5 pt-12 sm:pb-7 [&>*]:pointer-events-auto ${remoteSharing ? '' : 'bg-gradient-to-t from-black/70 to-transparent'}`}>
+        <div className={`pointer-events-none absolute inset-x-0 bottom-0 z-10 flex justify-center px-3 pb-5 pt-12 sm:pb-7 [&>*]:pointer-events-auto ${remoteSharing || presenting ? '' : 'bg-gradient-to-t from-black/70 to-transparent'}`}>
           <CallControls
             micOn={micOn}
             camOn={camOn}

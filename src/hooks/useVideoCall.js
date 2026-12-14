@@ -72,8 +72,13 @@ const SCREEN = {
     width: { max: 1920 },
     height: { max: 1080 },
     frameRate: { ideal: 10, max: 15 },
+    // Open the picker on "Window": sharing the entire screen also sends this
+    // call page whenever it is in view, which is rarely what anyone means.
+    displaySurface: 'window',
   },
   audio: false,
+  selfBrowserSurface: 'exclude',  // the call tab itself is never worth sharing
+  surfaceSwitching: 'include',    // "Share this tab instead", without stopping
 };
 const SCREEN_MAX_BITRATE = 1_500_000;
 const SCREEN_MAX_FPS = 15;
@@ -227,6 +232,8 @@ export default function useVideoCall({ sessionId, viewerRole, call, sessionActiv
   const [reconnecting, setReconnecting] = useState(false);
   const [busy, setBusy] = useState(false);
   const [sharing, setSharing] = useState(false);
+  // The whole monitor is being shared, so this page may be in the picture too.
+  const [sharingMonitor, setSharingMonitor] = useState(false);
   const [remoteSharing, setRemoteSharing] = useState(false);
   const [shareError, setShareError] = useState('');
 
@@ -771,6 +778,7 @@ export default function useVideoCall({ sessionId, viewerRole, call, sessionActiv
       // Ended, or stopped, while the swap was in flight — already cleaned up.
       if (screenStreamRef.current !== screen) return;
       if (localVideoRef.current) localVideoRef.current.srcObject = screen;
+      setSharingMonitor(track.getSettings?.().displaySurface === 'monitor');
       setSharing(true);
       signalSharing(true);
       await tuneSenders(pc, true);
@@ -942,6 +950,7 @@ export default function useVideoCall({ sessionId, viewerRole, call, sessionActiv
     toggleCam,
     flipCamera,
     sharing,
+    sharingMonitor,
     remoteSharing,
     shareError,
     canShare: video && phase === 'connected' && screenShareSupported(),
