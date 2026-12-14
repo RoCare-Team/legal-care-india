@@ -63,6 +63,29 @@ const VIDEO_MAX_BITRATE = 600_000;
 const AUDIO_MAX_BITRATE = 40_000;
 
 /**
+ * Screen sharing is the opposite trade to a face: a page of text that is
+ * slightly jerky is fine, one that is blurred is useless. So it gets more
+ * bitrate and full resolution, and pays for it in frame rate.
+ */
+const SCREEN = {
+  video: {
+    width: { max: 1920 },
+    height: { max: 1080 },
+    frameRate: { ideal: 10, max: 15 },
+  },
+  audio: false,
+};
+const SCREEN_MAX_BITRATE = 1_500_000;
+const SCREEN_MAX_FPS = 15;
+
+/** Desktop browsers only — some phone browsers expose the API but always refuse. */
+function screenShareSupported() {
+  return typeof navigator !== 'undefined'
+    && typeof navigator.mediaDevices?.getDisplayMedia === 'function'
+    && !/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+}
+
+/**
  * Merge our Opus preferences into the SDP's fmtp line for the Opus payload.
  *
  * Chrome's default is `minptime=10;useinbandfec=1`, which leaves the codec free
@@ -117,7 +140,7 @@ function withOpusParams(sdp) {
  * Best-effort throughout — `setParameters` support varies by browser, and a
  * refused tweak should never take the call down with it.
  */
-async function tuneSenders(pc) {
+async function tuneSenders(pc, sharing = false) {
   for (const sender of pc.getSenders()) {
     if (!sender.track) continue;
     try {
@@ -125,10 +148,11 @@ async function tuneSenders(pc) {
       if (!params.encodings?.length) params.encodings = [{}];
 
       if (sender.track.kind === 'video') {
-        params.encodings[0].maxBitrate = VIDEO_MAX_BITRATE;
-        params.encodings[0].maxFramerate = 24;
-        // Under strain, drop frames rather than turn the picture to mush.
-        params.degradationPreference = 'balanced';
+        params.encodings[0].maxBitrate = sharing ? SCREEN_MAX_BITRATE : VIDEO_MAX_BITRATE;
+        params.encodings[0].maxFramerate = sharing ? SCREEN_MAX_FPS : 24;
+        // Under strain, drop frames rather than turn the picture to mush — and
+        // for a screen, never give up resolution at all: it has to be readable.
+        params.degradationPreference = sharing ? 'maintain-resolution' : 'balanced';
       } else {
         params.encodings[0].maxBitrate = AUDIO_MAX_BITRATE;
         params.encodings[0].networkPriority = 'high';
@@ -202,6 +226,9 @@ export default function useVideoCall({ sessionId, viewerRole, call, sessionActiv
   const [remoteLive, setRemoteLive] = useState(false);
   const [reconnecting, setReconnecting] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [sharing, setSharing] = useState(false);
+  const [remoteSharing, setRemoteSharing] = useState(false);
+  const [shareError, setShareError] = useState('');
 
   const localVideoRef = useRef(null);
   const remoteVideoRef = useRef(null);
@@ -210,6 +237,10 @@ export default function useVideoCall({ sessionId, viewerRole, call, sessionActiv
   const localStreamRef = useRef(null);
   const remoteStreamRef = useRef(null);
   const facingRef = useRef('user');
+  // The captured screen while we are sharing it; null otherwise.
+  const screenStreamRef = useRef(null);
+  const sharePickerRef = useRef(false);
+  const shareSignalRef = useRef(Promise.resolve());
 
   const callIdRef = useRef('');
   const cursorRef = useRef(0);
@@ -343,6 +374,10 @@ export default function useVideoCall({ sessionId, viewerRole, call, sessionActiv
       try { pcRef.current.close(); } catch { /* already closed */ }
       pcRef.current = null;
     }
+    if (screenStreamRef.current) {
+      screenStreamRef.current.getTracks().forEach((t) => { t.onended = null; t.stop(); });
+      screenStreamRef.current = null;
+    }
     if (localStreamRef.current) {
       localStreamRef.current.getTracks().forEach((t) => t.stop());
       localStreamRef.current = null;
@@ -362,6 +397,9 @@ export default function useVideoCall({ sessionId, viewerRole, call, sessionActiv
     setReconnecting(false);
     setMicOn(true);
     setCamOn(true);
+    setSharing(false);
+    setRemoteSharing(false);
+    setShareError('');
   }, [finalizeRecording]);
 
   /** Wind the call down locally and show why. `teardown` also finalises the
@@ -625,7 +663,7 @@ export default function useVideoCall({ sessionId, viewerRole, call, sessionActiv
   /** Swap between the front and rear camera without renegotiating. No-op on
    * an audio-only call — there is no camera to flip. */
   const flipCamera = useCallback(async () => {
-    if (!video) return;
+    if (!video || screenStreamRef.current) return;
     const pc = pcRef.current;
     const stream = localStreamRef.current;
     if (!pc || !stream) return;
@@ -638,7 +676,8 @@ export default function useVideoCall({ sessionId, viewerRole, call, sessionActiv
       });
       const newTrack = fresh.getVideoTracks()[0];
       const sender = pc.getSenders().find((s) => s.track?.kind === 'video');
-      if (!sender || !newTrack) {
+      // Screen sharing may have taken the sender while the camera was opening.
+      if (!sender || !newTrack || screenStreamRef.current) {
         fresh.getTracks().forEach((t) => t.stop());
         return;
       }
@@ -656,6 +695,104 @@ export default function useVideoCall({ sessionId, viewerRole, call, sessionActiv
       /* no second camera — stay on the current one */
     }
   }, [camOn, video]);
+
+  /* ── screen sharing ───────────────────────────────────────────────────── */
+
+  /**
+   * Tell the other side whether the picture is now a screen. Sent in order, one
+   * at a time, so a quick stop can't be overtaken by the start before it, and
+   * retried because losing one leaves them looking at a cropped screen.
+   */
+  const signalSharing = useCallback((on) => {
+    const callId = callIdRef.current;
+    const run = async () => {
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        if (callIdRef.current !== callId || !pcRef.current) return;
+        const res = await post({ action: 'share', callId, sharing: on }).catch(() => null);
+        if (res?.ok || res?.status === 409) return;
+        await new Promise((resolve) => { setTimeout(resolve, 500); });
+      }
+    };
+    shareSignalRef.current = shareSignalRef.current.then(run, run);
+  }, [post]);
+
+  /** Put the camera back where the screen was. Safe to call twice. */
+  const stopShare = useCallback(async () => {
+    const screen = screenStreamRef.current;
+    if (!screen) return;
+    screenStreamRef.current = null;
+    const screenTrack = screen.getVideoTracks()[0];
+    setSharing(false);
+    signalSharing(false);
+
+    const pc = pcRef.current;
+    const stream = localStreamRef.current;
+    if (localVideoRef.current) localVideoRef.current.srcObject = stream;
+    try {
+      const sender = pc?.getSenders().find((s) => s.track === screenTrack);
+      // The camera track kept its own on/off state throughout, so a camera that
+      // was off before sharing is still off now.
+      if (sender) await sender.replaceTrack(stream?.getVideoTracks()[0] || null);
+      if (pc) await tuneSenders(pc);
+    } catch {
+      /* the call went down underneath us — teardown has the rest */
+    } finally {
+      screen.getTracks().forEach((t) => { t.onended = null; t.stop(); });
+    }
+  }, [signalSharing]);
+
+  /**
+   * Show our screen to the other side, in place of the camera. The track is
+   * swapped on the existing connection, so nothing is renegotiated and the
+   * voice never drops.
+   */
+  const startShare = useCallback(async () => {
+    const pc = pcRef.current;
+    if (!video || !pc || phaseRef.current !== 'connected') return;
+    if (screenStreamRef.current || sharePickerRef.current) return;
+
+    sharePickerRef.current = true;
+    setShareError('');
+    let screen = null;
+    try {
+      screen = await navigator.mediaDevices.getDisplayMedia(SCREEN);
+      const track = screen.getVideoTracks()[0];
+      // The picker can sit open a long while; the call may be over by now.
+      const sender = pcRef.current === pc && pc.getSenders().find((s) => s.track?.kind === 'video');
+      if (!sender || !track || track.readyState === 'ended') {
+        screen.getTracks().forEach((t) => t.stop());
+        return;
+      }
+      track.contentHint = 'detail';
+      // The browser's own "Stop sharing" bar, or the shared window closing.
+      track.onended = () => { stopShare(); };
+      screenStreamRef.current = screen;
+      await sender.replaceTrack(track);
+      // Ended, or stopped, while the swap was in flight — already cleaned up.
+      if (screenStreamRef.current !== screen) return;
+      if (localVideoRef.current) localVideoRef.current.srcObject = screen;
+      setSharing(true);
+      signalSharing(true);
+      await tuneSenders(pc, true);
+    } catch (err) {
+      if (screen) {
+        screen.getTracks().forEach((t) => { t.onended = null; t.stop(); });
+        if (screenStreamRef.current === screen) screenStreamRef.current = null;
+      }
+      // Closing the picker also lands here, and is not an error.
+      if (err?.name !== 'NotAllowedError' && err?.name !== 'AbortError' && pcRef.current === pc) {
+        setShareError('Could not share your screen. Please try again.');
+      }
+    } finally {
+      sharePickerRef.current = false;
+    }
+  }, [video, stopShare, signalSharing]);
+
+  useEffect(() => {
+    if (!shareError) return undefined;
+    const t = setTimeout(() => setShareError(''), 5000);
+    return () => clearTimeout(t);
+  }, [shareError]);
 
   /* ── incoming ring, from the ordinary chat poll ───────────────────────── */
 
@@ -704,6 +841,8 @@ export default function useVideoCall({ sessionId, viewerRole, call, sessionActiv
         finish(remote.endedReason || 'hangup', remote.endedBy);
         return;
       }
+
+      setRemoteSharing(Boolean(remote.remoteSharing));
 
       const pc = pcRef.current;
       if (!pc) return;
@@ -771,7 +910,7 @@ export default function useVideoCall({ sessionId, viewerRole, call, sessionActiv
   // Attach streams whenever the video elements mount into a new phase.
   useEffect(() => {
     if (localVideoRef.current && localStreamRef.current) {
-      localVideoRef.current.srcObject = localStreamRef.current;
+      localVideoRef.current.srcObject = screenStreamRef.current || localStreamRef.current;
     }
     if (remoteVideoRef.current && remoteStreamRef.current) {
       remoteVideoRef.current.srcObject = remoteStreamRef.current;
@@ -802,6 +941,12 @@ export default function useVideoCall({ sessionId, viewerRole, call, sessionActiv
     toggleMic,
     toggleCam,
     flipCamera,
+    sharing,
+    remoteSharing,
+    shareError,
+    canShare: video && phase === 'connected' && screenShareSupported(),
+    startShare,
+    stopShare,
     clearError: () => setError(''),
   };
 }

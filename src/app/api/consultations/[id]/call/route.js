@@ -6,6 +6,7 @@ import {
   hangUpCall,
   markCallConnected,
   pushCallSignal,
+  setCallSharing,
   getCallState,
 } from '@/lib/consultations';
 
@@ -74,6 +75,7 @@ export async function GET(request, { params }) {
  *   { action: 'connected' }                  — media is flowing; starts the paid clock
  *   { action: 'end', reason? }               — either side hangs up
  *   { action: 'signal', callId, offer? , answer?, candidate? }
+ *   { action: 'share', callId, sharing }     — screen sharing went on or off
  */
 export async function POST(request, { params }) {
   const s = await participantSession();
@@ -131,6 +133,14 @@ export async function POST(request, { params }) {
         candidate: body?.candidate ? String(body.candidate) : '',
       });
       return NextResponse.json({ ok: true, call }, { headers: NO_STORE });
+    }
+
+    if (action === 'share') {
+      await setCallSharing(id, s.id, s.role, {
+        callId: String(body?.callId || ''),
+        sharing: body?.sharing === true,
+      });
+      return NextResponse.json({ ok: true }, { headers: NO_STORE });
     }
 
     return NextResponse.json({ error: 'Unknown action.' }, { status: 400 });

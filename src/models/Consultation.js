@@ -60,6 +60,12 @@ const CallSchema = new Schema(
     userCandidates: { type: [String], default: [] },
     advocateCandidates: { type: [String], default: [] },
 
+    // Who is sending their screen in place of their camera right now. The
+    // picture itself travels peer-to-peer like any other; this only tells the
+    // other side to show it whole instead of cropping it like a face.
+    userSharing: { type: Boolean, default: false },
+    advocateSharing: { type: Boolean, default: false },
+
     ringingAt: { type: Date, default: null },
     connectedAt: { type: Date, default: null },
     endedAt: { type: Date, default: null },

@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Video, VideoOff, PhoneOff, Loader2, Clock, Minimize2, Lock, X, MessageSquare } from 'lucide-react';
+import { Video, VideoOff, PhoneOff, Loader2, Clock, Minimize2, Lock, X, MessageSquare, MonitorUp } from 'lucide-react';
 import CallControls from './CallControls';
 import IncomingCallCard from './IncomingCallCard';
 import ChatThread from './chat/ChatThread';
@@ -91,6 +91,7 @@ export default function VideoCallOverlay({
     phase, endNote, busy, micOn, camOn, remoteLive, reconnecting,
     localVideoRef, remoteVideoRef,
     accept, reject, end, dismiss, toggleMic, toggleCam, flipCamera,
+    sharing, remoteSharing, shareError, canShare, startShare, stopShare,
   } = call;
 
   if (phase === 'idle') return null;
@@ -109,7 +110,7 @@ export default function VideoCallOverlay({
       : phase === 'incoming' ? (video ? 'Incoming video call' : 'Incoming call')
         : phase === 'connecting' ? 'Connecting…'
           : phase === 'connected'
-            ? (reconnecting ? 'Reconnecting…' : !video ? 'Connected' : remoteLive ? 'Connected' : 'Waiting for video…')
+            ? (reconnecting ? 'Reconnecting…' : remoteSharing ? 'Sharing their screen' : !video ? 'Connected' : remoteLive ? 'Connected' : 'Waiting for video…')
             : 'Call ended';
 
   return (
@@ -134,7 +135,13 @@ export default function VideoCallOverlay({
               ref={remoteVideoRef}
               autoPlay
               playsInline
-              className={`h-full w-full bg-black object-cover ${remoteLive ? '' : 'opacity-0'}`}
+              // A face fills the frame. A shared screen is shown whole, held
+              // clear of the header and the controls so neither covers text.
+              className={`w-full ${
+                remoteSharing
+                  ? 'absolute inset-x-0 top-[4.5rem] h-[calc(100%-13.75rem)] object-contain'
+                  : 'h-full bg-black object-cover'
+              } ${remoteLive ? '' : 'opacity-0'}`}
             />
             {!remoteLive && (
               <div className="absolute inset-0 flex flex-col items-center justify-center gap-5 text-white/70">
@@ -230,22 +237,56 @@ export default function VideoCallOverlay({
         {/* Local preview — a picture-in-picture tile above the control bar.
             Audio-only has no camera feed to show here. */}
         {video && (live || phase === 'calling') && (
-          <div className="absolute bottom-28 right-4 h-36 w-24 overflow-hidden rounded-2xl bg-black shadow-2xl ring-2 ring-white/20 sm:bottom-32 sm:right-6 sm:h-48 sm:w-36">
+          <div
+            className={`absolute overflow-hidden rounded-2xl bg-black shadow-2xl ring-2 ring-white/20 ${
+              // Their screen is what matters — tuck ourselves beside the controls.
+              remoteSharing ? 'bottom-4 right-4 hidden h-24 w-32 lg:block'
+                : sharing ? 'bottom-28 right-4 h-24 w-40 sm:bottom-32 sm:right-6 sm:h-32 sm:w-56'
+                  : 'bottom-28 right-4 h-36 w-24 sm:bottom-32 sm:right-6 sm:h-48 sm:w-36'
+            }`}
+          >
             <video
               ref={localVideoRef}
               autoPlay
               playsInline
               muted
-              className={`h-full w-full -scale-x-100 object-cover ${camOn ? '' : 'opacity-0'}`}
+              // Mirrored like a mirror for the camera; a screen must read normally.
+              className={`h-full w-full ${
+                sharing ? 'object-contain' : `-scale-x-100 object-cover ${camOn ? '' : 'opacity-0'}`
+              }`}
             />
-            {!camOn && (
+            {!camOn && !sharing && (
               <div className="absolute inset-0 grid place-items-center bg-[#0B1424] text-white/50">
                 <VideoOff className="h-6 w-6" />
               </div>
             )}
             <span className="absolute bottom-1.5 left-1.5 rounded-md bg-black/50 px-1.5 py-0.5 text-[10px] font-medium text-white/80">
-              You
+              {sharing ? 'Your screen' : 'You'}
             </span>
+          </div>
+        )}
+
+        {/* The sharer always knows they are being watched, and how to stop. */}
+        {live && (sharing || shareError) && (
+          <div
+            role="status"
+            className="absolute left-1/2 top-[4.5rem] z-10 flex -translate-x-1/2 items-center gap-3 whitespace-nowrap rounded-full bg-[#0B1424]/90 py-1.5 pl-4 pr-1.5 text-sm font-medium text-white shadow-card-hover ring-1 ring-white/15"
+          >
+            {sharing ? (
+              <>
+                <MonitorUp className="h-4 w-4 text-emerald-400" aria-hidden="true" />
+                You&apos;re sharing your screen
+                <button
+                  type="button"
+                  onClick={stopShare}
+                  className="rounded-full bg-red-600 px-3 py-1 text-xs font-semibold transition-colors hover:bg-red-700"
+                >
+                  Stop
+                </button>
+              </>
+            ) : (
+              <span className="py-1 pr-2.5">{shareError}</span>
+            )}
           </div>
         )}
       </div>
@@ -298,7 +339,7 @@ export default function VideoCallOverlay({
 
       {/* Controls — a floating pill, like every calling app. */}
       {live && (
-        <div className="absolute inset-x-0 bottom-0 z-10 flex justify-center bg-gradient-to-t from-black/70 to-transparent px-3 pb-5 pt-12 sm:pb-7">
+        <div className={`pointer-events-none absolute inset-x-0 bottom-0 z-10 flex justify-center px-3 pb-5 pt-12 sm:pb-7 [&>*]:pointer-events-auto ${remoteSharing ? '' : 'bg-gradient-to-t from-black/70 to-transparent'}`}>
           <CallControls
             micOn={micOn}
             camOn={camOn}
@@ -311,6 +352,8 @@ export default function VideoCallOverlay({
             chatOpen={showChat}
             unread={unread}
             video={video}
+            sharing={sharing}
+            onToggleShare={canShare || sharing ? (sharing ? stopShare : startShare) : undefined}
           />
         </div>
       )}

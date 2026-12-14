@@ -1195,6 +1195,23 @@ export async function pushCallSignal(id, participantId, role, { callId, offer, a
 }
 
 /**
+ * One side started or stopped sharing their screen. Written straight to the
+ * one field, and only onto the call it belongs to, so a late "stopped" can
+ * never land on the next call in the same session.
+ */
+export async function setCallSharing(id, participantId, role, { callId, sharing }) {
+  const session = await loadForCall(id, participantId, role);
+  const field = role === 'user' ? 'call.userSharing' : 'call.advocateSharing';
+  const res = await Consultation.updateOne(
+    { _id: session._id, 'call.id': callId, 'call.status': 'active' },
+    { $set: { [field]: Boolean(sharing) } }
+  );
+  if (!res.matchedCount) {
+    const e = new Error('No call in progress'); e.code = 'BAD_STATE'; throw e;
+  }
+}
+
+/**
  * The other side's half of the handshake, for the 1s poll a browser runs while
  * a call is up: their SDP plus any ICE candidates past `since`. `nextSince` is
  * the cursor to send on the following poll.
@@ -1224,6 +1241,8 @@ export async function getCallState(id, participantId, role, since = 0) {
       // Each side only ever needs the *other* side's description.
       offer: role === 'advocate' ? call.offer || '' : '',
       answer: role === 'user' ? call.answer || '' : '',
+      // Is the *other* side showing their screen rather than their camera?
+      remoteSharing: Boolean(role === 'user' ? call.advocateSharing : call.userSharing),
     },
     candidates: queue.slice(from),
     nextSince: queue.length,

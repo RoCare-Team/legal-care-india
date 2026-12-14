@@ -1,6 +1,6 @@
 'use client';
 
-import { Mic, MicOff, Video, VideoOff, SwitchCamera, PhoneOff, MessageSquare } from 'lucide-react';
+import { Mic, MicOff, Video, VideoOff, SwitchCamera, PhoneOff, MessageSquare, MonitorUp, MonitorX } from 'lucide-react';
 
 /** One round control button on the call bar, with its label underneath from `sm` up. */
 function ControlButton({ label, short, onClick, active = true, danger = false, badge = 0, children }) {
@@ -40,12 +40,16 @@ function ControlButton({ label, short, onClick, active = true, danger = false, b
  * convention every calling app uses for "this is off". `video = false` drops
  * the camera and flip-camera buttons for an audio-only call.
  *
+ * `onToggleShare` is only given where the browser can share a screen. While
+ * sharing, the camera buttons step aside: the camera isn't being sent, so
+ * switching it off or flipping it would appear to do nothing.
+ *
  * `onToggleChat` opens the chat beside the call (documents mid-call); when it
  * is given it takes the Chat slot, and `onMinimize` stays in the header.
  */
 export default function CallControls({
   micOn, camOn, onToggleMic, onToggleCam, onFlipCamera, onEnd, onMinimize, video = true,
-  onToggleChat, chatOpen = false, unread = 0,
+  onToggleChat, chatOpen = false, unread = 0, onToggleShare, sharing = false,
 }) {
   return (
     <div className="flex items-end justify-center gap-3 rounded-full bg-black/35 px-4 py-3 backdrop-blur-xl sm:gap-5 sm:rounded-3xl sm:px-6">
@@ -58,7 +62,7 @@ export default function CallControls({
         {micOn ? <Mic className="h-5 w-5" /> : <MicOff className="h-5 w-5" />}
       </ControlButton>
 
-      {video && (
+      {video && !sharing && (
         <ControlButton
           label={camOn ? 'Turn camera off' : 'Turn camera on'}
           short={camOn ? 'Camera' : 'Camera off'}
@@ -73,7 +77,18 @@ export default function CallControls({
         <PhoneOff className="h-6 w-6" />
       </ControlButton>
 
-      {video && (
+      {onToggleShare && (
+        <ControlButton
+          label={sharing ? 'Stop sharing your screen' : 'Share your screen'}
+          short={sharing ? 'Stop sharing' : 'Share screen'}
+          onClick={onToggleShare}
+          active={!sharing}
+        >
+          {sharing ? <MonitorX className="h-5 w-5" /> : <MonitorUp className="h-5 w-5" />}
+        </ControlButton>
+      )}
+
+      {video && !sharing && (
         <ControlButton label="Switch camera" short="Flip" onClick={onFlipCamera}>
           <SwitchCamera className="h-5 w-5" />
         </ControlButton>
