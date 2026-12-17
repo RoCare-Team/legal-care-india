@@ -53,11 +53,20 @@ export default function ChipMultiSelect({
     onBlocked?.(option);
   };
 
+  // Selected values the option list does not contain — a city an admin later
+  // removed, or one saved before the list existed. They still count against
+  // `max`, so they must still be drawn: a value that counts but cannot be seen
+  // cannot be unticked, and the cap then looks wrong ("7 of 2" with two ticks).
+  const orphans = useMemo(
+    () => value.filter((v) => !options.includes(v)),
+    [options, value]
+  );
+
   const { shown, hiddenCount } = useMemo(() => {
-    if (!searchable) return { shown: options, hiddenCount: 0 };
+    if (!searchable) return { shown: [...orphans, ...options], hiddenCount: 0 };
 
     const q = query.trim().toLowerCase();
-    const selected = options.filter((o) => value.includes(o));
+    const selected = [...orphans, ...options.filter((o) => value.includes(o))];
     const rest = options.filter(
       (o) => !value.includes(o) && (!q || o.toLowerCase().includes(q))
     );
@@ -69,7 +78,7 @@ export default function ChipMultiSelect({
       shown: [...selected, ...visibleRest],
       hiddenCount: rest.length - visibleRest.length,
     };
-  }, [options, value, query, expanded, searchable]);
+  }, [options, orphans, value, query, expanded, searchable]);
 
   return (
     <div>
@@ -135,7 +144,7 @@ export default function ChipMultiSelect({
         )}
       </div>
 
-      {searchable && query && shown.length === value.filter((v) => options.includes(v)).length && (
+      {searchable && query && shown.length === value.length && (
         <p className="mt-2 text-[12.5px] text-ink/45">
           Nothing matches “{query}”.
         </p>

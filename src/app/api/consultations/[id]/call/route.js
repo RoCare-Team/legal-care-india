@@ -49,7 +49,19 @@ async function participantSession() {
 }
 
 /**
- * GET /api/consultations/[id]/call?since=<n>
+ * Is this the phone app, which crops a shared screen to fill the phone?
+ *
+ * Every browser calls itself Mozilla; the app's HTTP client does not. An app
+ * version that shows shared screens whole says so with `shareFit=contain` and
+ * is sent the screen as it is.
+ */
+function cropsVideo(request, searchParams) {
+  if (searchParams.get('shareFit') === 'contain') return false;
+  return !/mozilla/i.test(request.headers.get('user-agent') || '');
+}
+
+/**
+ * GET /api/consultations/[id]/call?since=<n>[&shareFit=contain]
  * Polled roughly once a second while a call is up. Returns the other side's
  * description and any ICE candidates past `since`.
  */
@@ -58,10 +70,11 @@ export async function GET(request, { params }) {
   if (!s) return NextResponse.json({ error: 'Not authorised.' }, { status: 401 });
 
   const { id } = await params;
-  const since = new URL(request.url).searchParams.get('since');
+  const { searchParams } = new URL(request.url);
+  const since = searchParams.get('since');
 
   try {
-    const state = await getCallState(id, s.id, s.role, since);
+    const state = await getCallState(id, s.id, s.role, since, cropsVideo(request, searchParams));
     return NextResponse.json(state, { headers: NO_STORE });
   } catch (err) {
     return errorResponse(err, 'Could not read the call state.');

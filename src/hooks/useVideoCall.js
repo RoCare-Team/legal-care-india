@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { fitScreenForPhone } from '@/lib/fitScreenForPhone';
 
 /**
  * useVideoCall — the WebRTC engine behind both video and audio calls inside a
@@ -248,6 +249,10 @@ export default function useVideoCall({ sessionId, viewerRole, call, sessionActiv
   const screenStreamRef = useRef(null);
   const sharePickerRef = useRef(false);
   const shareSignalRef = useRef(Promise.resolve());
+  // The other side is on the phone app, which crops; and, while sharing to it,
+  // the phone-shaped version of our screen that is being sent instead.
+  const remoteCropsRef = useRef(false);
+  const fittedRef = useRef(null);
 
   const callIdRef = useRef('');
   const cursorRef = useRef(0);
@@ -381,6 +386,9 @@ export default function useVideoCall({ sessionId, viewerRole, call, sessionActiv
       try { pcRef.current.close(); } catch { /* already closed */ }
       pcRef.current = null;
     }
+    fittedRef.current?.stop();
+    fittedRef.current = null;
+    remoteCropsRef.current = false;
     if (screenStreamRef.current) {
       screenStreamRef.current.getTracks().forEach((t) => { t.onended = null; t.stop(); });
       screenStreamRef.current = null;
@@ -728,7 +736,9 @@ export default function useVideoCall({ sessionId, viewerRole, call, sessionActiv
     const screen = screenStreamRef.current;
     if (!screen) return;
     screenStreamRef.current = null;
-    const screenTrack = screen.getVideoTracks()[0];
+    const fitted = fittedRef.current;
+    fittedRef.current = null;
+    const sentTrack = fitted?.track || screen.getVideoTracks()[0];
     setSharing(false);
     signalSharing(false);
 
@@ -736,7 +746,7 @@ export default function useVideoCall({ sessionId, viewerRole, call, sessionActiv
     const stream = localStreamRef.current;
     if (localVideoRef.current) localVideoRef.current.srcObject = stream;
     try {
-      const sender = pc?.getSenders().find((s) => s.track === screenTrack);
+      const sender = pc?.getSenders().find((s) => s.track === sentTrack);
       // The camera track kept its own on/off state throughout, so a camera that
       // was off before sharing is still off now.
       if (sender) await sender.replaceTrack(stream?.getVideoTracks()[0] || null);
@@ -744,6 +754,7 @@ export default function useVideoCall({ sessionId, viewerRole, call, sessionActiv
     } catch {
       /* the call went down underneath us — teardown has the rest */
     } finally {
+      fitted?.stop();
       screen.getTracks().forEach((t) => { t.onended = null; t.stop(); });
     }
   }, [signalSharing]);
@@ -774,7 +785,12 @@ export default function useVideoCall({ sessionId, viewerRole, call, sessionActiv
       // The browser's own "Stop sharing" bar, or the shared window closing.
       track.onended = () => { stopShare(); };
       screenStreamRef.current = screen;
-      await sender.replaceTrack(track);
+      const fitted = remoteCropsRef.current ? fitScreenForPhone(track) : null;
+      if (fitted) {
+        fitted.track.contentHint = 'detail';
+        fittedRef.current = fitted;
+      }
+      await sender.replaceTrack(fitted?.track || track);
       // Ended, or stopped, while the swap was in flight — already cleaned up.
       if (screenStreamRef.current !== screen) return;
       if (localVideoRef.current) localVideoRef.current.srcObject = screen;
@@ -785,7 +801,11 @@ export default function useVideoCall({ sessionId, viewerRole, call, sessionActiv
     } catch (err) {
       if (screen) {
         screen.getTracks().forEach((t) => { t.onended = null; t.stop(); });
-        if (screenStreamRef.current === screen) screenStreamRef.current = null;
+        if (screenStreamRef.current === screen) {
+          screenStreamRef.current = null;
+          fittedRef.current?.stop();
+          fittedRef.current = null;
+        }
       }
       // Closing the picker also lands here, and is not an error.
       if (err?.name !== 'NotAllowedError' && err?.name !== 'AbortError' && pcRef.current === pc) {
@@ -851,6 +871,7 @@ export default function useVideoCall({ sessionId, viewerRole, call, sessionActiv
       }
 
       setRemoteSharing(Boolean(remote.remoteSharing));
+      remoteCropsRef.current = Boolean(remote.remoteCropsVideo);
 
       const pc = pcRef.current;
       if (!pc) return;

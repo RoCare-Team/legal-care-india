@@ -66,6 +66,11 @@ const CallSchema = new Schema(
     userSharing: { type: Boolean, default: false },
     advocateSharing: { type: Boolean, default: false },
 
+    // Who is on a phone app that fills its screen with the picture, cropping
+    // it. The sharer fits their screen to a phone's shape for them.
+    userCropsVideo: { type: Boolean, default: false },
+    advocateCropsVideo: { type: Boolean, default: false },
+
     ringingAt: { type: Date, default: null },
     connectedAt: { type: Date, default: null },
     endedAt: { type: Date, default: null },

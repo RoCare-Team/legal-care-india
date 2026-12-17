@@ -1215,10 +1215,20 @@ export async function setCallSharing(id, participantId, role, { callId, sharing 
  * The other side's half of the handshake, for the 1s poll a browser runs while
  * a call is up: their SDP plus any ICE candidates past `since`. `nextSince` is
  * the cursor to send on the following poll.
+ *
+ * `cropsVideo` is whether the device asking would crop a shared screen; it is
+ * remembered on the call for the other side, and written only when it changes.
  */
-export async function getCallState(id, participantId, role, since = 0) {
+export async function getCallState(id, participantId, role, since = 0, cropsVideo = false) {
   const session = await loadForCall(id, participantId, role);
   const call = session.call || {};
+  const cropsField = role === 'user' ? 'userCropsVideo' : 'advocateCropsVideo';
+  if (call.status === 'active' && Boolean(call[cropsField]) !== cropsVideo) {
+    await Consultation.updateOne(
+      { _id: session._id, 'call.id': call.id },
+      { $set: { [`call.${cropsField}`]: cropsVideo } }
+    );
+  }
   const theirs = role === 'user' ? call.advocateCandidates : call.userCandidates;
   const queue = theirs || [];
   const from = Math.max(0, Math.min(Number(since) || 0, queue.length));
@@ -1243,6 +1253,7 @@ export async function getCallState(id, participantId, role, since = 0) {
       answer: role === 'user' ? call.answer || '' : '',
       // Is the *other* side showing their screen rather than their camera?
       remoteSharing: Boolean(role === 'user' ? call.advocateSharing : call.userSharing),
+      remoteCropsVideo: Boolean(role === 'user' ? call.advocateCropsVideo : call.userCropsVideo),
     },
     candidates: queue.slice(from),
     nextSince: queue.length,

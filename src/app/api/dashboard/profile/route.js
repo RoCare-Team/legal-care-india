@@ -172,8 +172,23 @@ export async function PUT(request) {
     const base = String(city ?? current.city ?? '').trim().toLowerCase();
     const extraCities = allCities.filter((c) => String(c).trim().toLowerCase() !== base);
 
+    // Only a list that gains something is held to the plan. The setup wizard
+    // sends the whole profile with every step, so a lawyer already over a limit
+    // — listed before limits existed, set up by an admin, or whose membership
+    // lapsed — would otherwise be refused on every step, including ones with
+    // nothing to do with cities. They may keep or trim what they have; they
+    // cannot add to it until they are inside the limit.
+    const lower = (list) => new Set((list || []).map((s) => String(s).trim().toLowerCase()));
+    const grows = (next, stored) => {
+      const had = lower(stored);
+      return next.some((s) => !had.has(String(s).trim().toLowerCase()));
+    };
     const plan = activePlan(current);
-    const check = checkPlanLimits(plan, { areas, matters, cities: extraCities });
+    const check = checkPlanLimits(plan, {
+      areas: grows(areas, current.specializations) ? areas : [],
+      matters: grows(matters, current.subSpecializations) ? matters : [],
+      cities: grows(extraCities, current.practiceCities) ? extraCities : [],
+    });
     if (!check.ok) {
       return NextResponse.json(
         { error: check.error, upgradeTo: check.upgradeTo, plan: plan.id },
