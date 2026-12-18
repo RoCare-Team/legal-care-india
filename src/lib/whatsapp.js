@@ -56,6 +56,9 @@ export function toWhatsAppNumber(phone) {
  * @returns {string}
  */
 export function firstName(name) {
+  // An account that verified its number but never typed a name carries the
+  // signup placeholder. "Hello New," is worse than a neutral greeting.
+  if (/^new advocate$/i.test(String(name || '').trim())) return 'there';
   const cleaned = String(name || '')
     .replace(/^(adv|advocate|shri|smt|mr|mrs|ms|dr)\.?\s+/i, '')
     .trim();

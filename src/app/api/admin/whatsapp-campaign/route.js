@@ -4,16 +4,19 @@ import { getAdminSession } from '@/lib/admin';
 import { connectDB } from '@/lib/db';
 import Advocate from '@/models/Advocate';
 import { sendWhatsAppCampaign, firstName } from '@/lib/whatsapp';
+import { normalizeIndianMobile } from '@/lib/sms';
+import { campaignParams } from '@/constants/whatsappCampaigns';
 
 export const dynamic = 'force-dynamic';
 
 /**
  * POST /api/admin/whatsapp-campaign
- *   { ids: string[], campaign: string, media?: { url, filename } }
+ *   { ids: string[], campaign: string, reason?: string, media?: { url, filename } }
  *
- * Admin-only. Sends one WhatsApp template campaign to the chosen lawyers, each
- * greeted by first name (the template's {{1}}), with the uploaded image as
- * the header when there is one.
+ * Admin-only. Sends one WhatsApp template campaign to the chosen lawyers. The
+ * template's variables are filled per lawyer as constants/whatsappCampaigns
+ * lists them (first name, mobile, the admin's reason), with the uploaded image
+ * as the header when there is one.
  */
 export async function POST(request) {
   const admin = await getAdminSession();
@@ -40,12 +43,27 @@ export async function POST(request) {
     return NextResponse.json({ error: 'The image link must be an https URL.' }, { status: 400 });
   }
 
+  // Which values this template takes, in {{1}}, {{2}}… order.
+  const fields = campaignParams(campaign);
+  const reason = String(body?.reason || '').replace(/\s+/g, ' ').trim().slice(0, 200);
+  if (fields.includes('reason') && !reason) {
+    return NextResponse.json({ error: 'Enter what you are contacting them about.' }, { status: 400 });
+  }
+
   try {
     await connectDB();
     const lawyers = await Advocate.find({ _id: { $in: ids } }).select('name phone').lean();
+    const valueOf = (a, field) => {
+      if (field === 'phone') return normalizeIndianMobile(a.phone);
+      if (field === 'reason') return reason;
+      return firstName(a.name);
+    };
     const result = await sendWhatsAppCampaign({
       campaign,
-      recipients: lawyers.map((a) => ({ phone: a.phone, params: [firstName(a.name)] })),
+      recipients: lawyers.map((a) => ({
+        phone: a.phone,
+        params: fields.map((f) => valueOf(a, f)),
+      })),
       media: mediaUrl ? { url: mediaUrl, filename: body.media.filename || 'image' } : undefined,
     });
     return NextResponse.json({ ...result, selected: ids.length });

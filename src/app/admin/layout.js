@@ -5,6 +5,7 @@ import AdminLogin from '@/components/admin/AdminLogin';
 import AdminLogoutButton from '@/components/admin/AdminLogoutButton';
 import { getAdminSession } from '@/lib/admin';
 import { countReviewsWaiting } from '@/lib/documentReviews';
+import { countUnreadWhatsApp } from '@/lib/whatsappInbox';
 
 export const metadata = {
   title: 'Admin | Justiceland',
@@ -31,7 +32,8 @@ export default async function AdminLayout({ children }) {
   }
 
   // Work waiting on the admin, shown as a count beside its menu item.
-  const badges = { '/admin/document-reviews': await countReviewsWaiting() };
+  const [reviews, whatsapp] = await Promise.all([countReviewsWaiting(), countUnreadWhatsApp()]);
+  const badges = { '/admin/document-reviews': reviews, '/admin/whatsapp': whatsapp };
 
   return (
     <div className="flex min-h-screen bg-muted">

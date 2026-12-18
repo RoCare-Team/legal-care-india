@@ -3,6 +3,7 @@
 import { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, ImagePlus, Loader2, MessageCircle, X } from 'lucide-react';
+import { WHATSAPP_CAMPAIGNS, campaignParams } from '@/constants/whatsappCampaigns';
 
 /** The campaign most sends from here are — the app announcement to lawyers. */
 const DEFAULT_CAMPAIGN = 'app_updates_lawyer';
@@ -12,7 +13,9 @@ const DEFAULT_CAMPAIGN = 'app_updates_lawyer';
  *
  * The image chosen here becomes the template's IMAGE header: it is uploaded
  * first (/api/admin/campaign-media), and the public link that comes back is
- * what WhatsApp fetches. Each lawyer is greeted by first name ({{1}}).
+ * what WhatsApp fetches. The template's variables are filled per lawyer on
+ * the server (see constants/whatsappCampaigns); a campaign that takes a reason
+ * asks for it here.
  *
  * @param {object} props
  * @param {string[]} props.ids
@@ -20,6 +23,7 @@ const DEFAULT_CAMPAIGN = 'app_updates_lawyer';
  */
 export default function WhatsAppCampaignModal({ ids, onClose }) {
   const [campaign, setCampaign] = useState(DEFAULT_CAMPAIGN);
+  const [reason, setReason] = useState('');
   const [media, setMedia] = useState(null); // { url, filename, preview }
   const [uploading, setUploading] = useState(false);
   const [sending, setSending] = useState(false);
@@ -27,6 +31,14 @@ export default function WhatsAppCampaignModal({ ids, onClose }) {
   const [result, setResult] = useState(null);
   const fileRef = useRef(null);
   const busy = uploading || sending;
+
+  const preset = WHATSAPP_CAMPAIGNS.find((c) => c.id === campaign.trim()) || null;
+  const fields = campaignParams(campaign.trim());
+  const needsReason = fields.includes('reason');
+  // A text-only template rejects a header image, so the picker hides it for
+  // the ones known to have none. An unlisted campaign keeps it, as before.
+  const showImage = !preset || preset.image;
+  const fieldLabel = { name: 'first name', phone: 'mobile number', reason: 'reason below' };
 
   const upload = async (file) => {
     if (!file) return;
@@ -61,7 +73,8 @@ export default function WhatsAppCampaignModal({ ids, onClose }) {
         body: JSON.stringify({
           ids,
           campaign: campaign.trim(),
-          media: media ? { url: media.url, filename: media.filename } : undefined,
+          reason: needsReason ? reason.trim() : undefined,
+          media: media && showImage ? { url: media.url, filename: media.filename } : undefined,
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -122,6 +135,20 @@ export default function WhatsAppCampaignModal({ ids, onClose }) {
           ) : (
             <>
               <label className="block">
+                <span className="text-sm font-medium text-ink">Template</span>
+                <select
+                  value={preset ? preset.id : ''}
+                  onChange={(e) => { if (e.target.value) setCampaign(e.target.value); }}
+                  className="mt-1.5 w-full rounded-lg border border-ink/15 bg-surface px-3 py-2 text-sm outline-none focus:border-primary"
+                >
+                  {!preset && <option value="">Other (typed below)</option>}
+                  {WHATSAPP_CAMPAIGNS.map((c) => (
+                    <option key={c.id} value={c.id}>{c.label} ({c.id})</option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="block">
                 <span className="text-sm font-medium text-ink">Campaign name</span>
                 <input
                   value={campaign}
@@ -129,10 +156,37 @@ export default function WhatsAppCampaignModal({ ids, onClose }) {
                   className="mt-1.5 w-full rounded-lg border border-ink/15 px-3 py-2 font-mono text-sm outline-none focus:border-primary"
                 />
                 <span className="mt-1 block text-xs text-ink/45">
-                  Exactly as in WhatsApp. {'{{1}}'} is filled with each lawyer&apos;s first name.
+                  Exactly as in WhatsApp.{' '}
+                  {fields.map((f, i) => `{{${i + 1}}} = ${fieldLabel[f]}`).join(', ')}.
                 </span>
               </label>
 
+              {needsReason && (
+                <label className="block">
+                  <span className="text-sm font-medium text-ink">Regarding</span>
+                  <input
+                    value={reason}
+                    onChange={(e) => setReason(e.target.value)}
+                    maxLength={200}
+                    placeholder={preset?.reasonHint || 'your profile verification'}
+                    className="mt-1.5 w-full rounded-lg border border-ink/15 px-3 py-2 text-sm outline-none focus:border-primary"
+                  />
+                  <span className="mt-1 block text-xs text-ink/45">
+                    Completes “…on your registered number … regarding <em>this</em>.” Same for everyone selected.
+                  </span>
+                </label>
+              )}
+
+              {preset?.preview && (
+                <p className="rounded-lg bg-emerald-50 px-3 py-2.5 text-[12.5px] leading-relaxed text-emerald-900">
+                  {preset.preview
+                    .replace('{name}', 'Rahul')
+                    .replace('{phone}', '9876543210')
+                    .replace('{reason}', reason.trim() || preset.reasonHint || '…')}
+                </p>
+              )}
+
+              {showImage && (
               <div>
                 <span className="text-sm font-medium text-ink">Header image</span>
                 <input
@@ -178,6 +232,7 @@ export default function WhatsAppCampaignModal({ ids, onClose }) {
                   Leave empty for a template without an image header.
                 </span>
               </div>
+              )}
             </>
           )}
 
@@ -197,7 +252,7 @@ export default function WhatsAppCampaignModal({ ids, onClose }) {
             <button
               type="button"
               onClick={send}
-              disabled={busy || !campaign.trim()}
+              disabled={busy || !campaign.trim() || (needsReason && !reason.trim())}
               className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
             >
               {sending ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <MessageCircle className="h-4 w-4" aria-hidden="true" />}
