@@ -7,6 +7,8 @@ import { Phone, Mail, MapPin, BadgeCheck, ExternalLink, ChevronRight, Check, Eye
 import DataTable, { AdminAvatar } from '@/components/admin/DataTable';
 import ImpersonateButton from '@/components/admin/ImpersonateButton';
 import WhatsAppCampaignModal from '@/components/admin/WhatsAppCampaignModal';
+import WhatsAppChatModal from '@/components/admin/WhatsAppChatModal';
+import { toWaPhone } from '@/components/admin/WhatsAppChat';
 import { SearchBox, FilterSelect } from '@/components/admin/TableControls';
 import ClientPager, { useClientPages } from '@/components/admin/ClientPager';
 import { formatDate } from '@/utils/formatters';
@@ -445,6 +447,8 @@ export default function AdvocatesTable({ advocates }) {
   // refresh — which hands us new objects for the same lawyers — does not lose
   // the selection.
   const [selected, setSelected] = useState(() => new Set());
+  // The lawyer whose WhatsApp chat is open, or null.
+  const [chatWith, setChatWith] = useState(null);
 
   const states = useMemo(
     () => [...new Set(advocates.map((a) => a.state).filter(Boolean))].sort(),
@@ -571,6 +575,16 @@ export default function AdvocatesTable({ advocates }) {
             <Phone className="h-3.5 w-3.5 text-ink/35" aria-hidden="true" />
             {a.phone || '—'}
           </p>
+          {toWaPhone(a.phone) && (
+            <button
+              type="button"
+              onClick={() => setChatWith(a)}
+              className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11.5px] font-semibold text-emerald-700 hover:bg-emerald-100"
+            >
+              <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
+              WhatsApp chat
+            </button>
+          )}
         </div>
       ),
     },
@@ -737,6 +751,15 @@ export default function AdvocatesTable({ advocates }) {
         onPage={goToPage}
         label="Lawyers pages"
       />
+
+      {chatWith && (
+        <WhatsAppChatModal
+          phone={toWaPhone(chatWith.phone)}
+          name={chatWith.name}
+          lawyerId={chatWith.id}
+          onClose={() => setChatWith(null)}
+        />
+      )}
     </div>
   );
 }
