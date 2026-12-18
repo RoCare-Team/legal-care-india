@@ -7,6 +7,8 @@
  *   'name'   — the lawyer's first name ("there" for unnamed accounts)
  *   'phone'  — their 10-digit mobile, as it reads in the message
  *   'reason' — free text the admin types in the send dialog
+ *   'deadline' — a date `deadlineDays` from the day it is sent, e.g. "20 Dec 2026"
+ *   'link'   — the campaign's fixed `link`, for templates that put a URL in the body
  *
  * A campaign not listed here is still sendable by typing its name; it is
  * treated as taking the first name only, which is what every campaign sent from
@@ -30,7 +32,35 @@ export const WHATSAPP_CAMPAIGNS = [
     preview:
       'Hello {name}, This is the Justiceland team. We tried to reach you on your registered number {phone} regarding {reason}. …',
   },
+  {
+    id: 'lawyer_verification_reminder',
+    label: 'Verification reminder (verify or account removed)',
+    params: ['name', 'phone', 'deadline', 'link'],
+    deadlineDays: 2,
+    link: 'https://www.justiceland.online/setup',
+    preview:
+      'Hello {name}, Your Justiceland lawyer account registered with mobile number {phone} is currently pending verification. Please complete your profile and account verification by {deadline}. … Complete your verification here: {link}',
+  },
 ];
+
+/**
+ * The date a deadline campaign names, as WhatsApp will show it. Counted from
+ * today in India, since that is the calendar the lawyer is reading it in.
+ */
+export function deadlineDate(id, from = new Date()) {
+  const days = WHATSAPP_CAMPAIGNS.find((c) => c.id === id)?.deadlineDays ?? 2;
+  return new Date(from.getTime() + days * 86_400_000).toLocaleDateString('en-IN', {
+    day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata',
+  });
+}
+
+/** The verification reminder — what the Lawyers page's reminder buttons send. */
+export const VERIFICATION_REMINDER = 'lawyer_verification_reminder';
+
+/** The fixed link a campaign puts in its body, or ''. */
+export function campaignLink(id) {
+  return WHATSAPP_CAMPAIGNS.find((c) => c.id === id)?.link || '';
+}
 
 /** The fields a campaign takes, in template order. */
 export function campaignParams(id) {

@@ -5,7 +5,7 @@ import { connectDB } from '@/lib/db';
 import Advocate from '@/models/Advocate';
 import { sendWhatsAppCampaign, firstName } from '@/lib/whatsapp';
 import { normalizeIndianMobile } from '@/lib/sms';
-import { campaignParams } from '@/constants/whatsappCampaigns';
+import { campaignParams, campaignLink, deadlineDate } from '@/constants/whatsappCampaigns';
 
 export const dynamic = 'force-dynamic';
 
@@ -53,9 +53,13 @@ export async function POST(request) {
   try {
     await connectDB();
     const lawyers = await Advocate.find({ _id: { $in: ids } }).select('name phone').lean();
+    // One date for the whole send, so everyone in it is given the same day.
+    const deadline = deadlineDate(campaign);
     const valueOf = (a, field) => {
       if (field === 'phone') return normalizeIndianMobile(a.phone);
       if (field === 'reason') return reason;
+      if (field === 'deadline') return deadline;
+      if (field === 'link') return campaignLink(campaign);
       return firstName(a.name);
     };
     const result = await sendWhatsAppCampaign({

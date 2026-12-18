@@ -3,12 +3,13 @@
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Phone, Mail, MapPin, BadgeCheck, ExternalLink, ChevronRight, Check, EyeOff, Loader2, Trash2, ShieldCheck, ShieldOff, X, MessageCircle } from 'lucide-react';
+import { Phone, Mail, MapPin, BadgeCheck, ExternalLink, ChevronRight, Check, EyeOff, Loader2, Trash2, ShieldCheck, ShieldOff, ShieldAlert, X, MessageCircle } from 'lucide-react';
 import DataTable, { AdminAvatar } from '@/components/admin/DataTable';
 import ImpersonateButton from '@/components/admin/ImpersonateButton';
 import WhatsAppCampaignModal from '@/components/admin/WhatsAppCampaignModal';
 import WhatsAppChatModal from '@/components/admin/WhatsAppChatModal';
 import { toWaPhone } from '@/components/admin/WhatsAppChat';
+import { VERIFICATION_REMINDER } from '@/constants/whatsappCampaigns';
 import { SearchBox, FilterSelect } from '@/components/admin/TableControls';
 import ClientPager, { useClientPages } from '@/components/admin/ClientPager';
 import { formatDate } from '@/utils/formatters';
@@ -163,6 +164,7 @@ function DeleteAction({ advocate }) {
  * @param {() => void} props.onDone       refresh once the write lands
  */
 function BulkBar({ ids, total, onSelectAll, onClear, onDone }) {
+  // false, or which campaign the WhatsApp dialog opens on.
   const [whatsapp, setWhatsapp] = useState(false);
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
@@ -303,6 +305,15 @@ function BulkBar({ ids, total, onSelectAll, onClear, onDone }) {
           <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
           WhatsApp
         </button>
+        <button
+          type="button"
+          disabled={Boolean(busy)}
+          onClick={() => setWhatsapp(VERIFICATION_REMINDER)}
+          className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500/15 px-3 py-1.5 text-xs font-semibold text-amber-800 transition-colors hover:bg-amber-500/25 disabled:opacity-50"
+        >
+          <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" />
+          Verification reminder
+        </button>
 
         <button
           type="button"
@@ -323,7 +334,13 @@ function BulkBar({ ids, total, onSelectAll, onClear, onDone }) {
           {done}
         </p>
       )}
-      {whatsapp && <WhatsAppCampaignModal ids={ids} onClose={() => setWhatsapp(false)} />}
+      {whatsapp && (
+        <WhatsAppCampaignModal
+          ids={ids}
+          initialCampaign={typeof whatsapp === 'string' ? whatsapp : undefined}
+          onClose={() => setWhatsapp(false)}
+        />
+      )}
     </div>
   );
 }
@@ -449,6 +466,16 @@ export default function AdvocatesTable({ advocates }) {
   const [selected, setSelected] = useState(() => new Set());
   // The lawyer whose WhatsApp chat is open, or null.
   const [chatWith, setChatWith] = useState(null);
+  // Whether the "remind every unverified lawyer" dialog is open.
+  const [remindAll, setRemindAll] = useState(false);
+
+  // Every lawyer without the verified badge who has a number WhatsApp can
+  // reach — across all pages and regardless of the filters on screen, since
+  // "remind everyone unverified" should not depend on what happens to be shown.
+  const unverifiedIds = useMemo(
+    () => advocates.filter((a) => !a.verified && toWaPhone(a.phone)).map((a) => a.id),
+    [advocates]
+  );
 
   const states = useMemo(
     () => [...new Set(advocates.map((a) => a.state).filter(Boolean))].sort(),
@@ -725,6 +752,17 @@ export default function AdvocatesTable({ advocates }) {
         <span className="ml-auto text-sm text-ink/50">
           {filtered.length} of {advocates.length}
         </span>
+        {unverifiedIds.length > 0 && (
+          <button
+            type="button"
+            onClick={() => setRemindAll(true)}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 px-3.5 py-2 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-amber-600"
+            title="Send the WhatsApp verification reminder to every lawyer who is not verified"
+          >
+            <ShieldAlert className="h-4 w-4" aria-hidden="true" />
+            Remind all unverified ({unverifiedIds.length})
+          </button>
+        )}
       </div>
 
       {selectedVisible.length > 0 && (
@@ -751,6 +789,15 @@ export default function AdvocatesTable({ advocates }) {
         onPage={goToPage}
         label="Lawyers pages"
       />
+
+      {remindAll && (
+        <WhatsAppCampaignModal
+          ids={unverifiedIds}
+          initialCampaign={VERIFICATION_REMINDER}
+          title={`Remind ${unverifiedIds.length} unverified lawyer${unverifiedIds.length === 1 ? '' : 's'}`}
+          onClose={() => setRemindAll(false)}
+        />
+      )}
 
       {chatWith && (
         <WhatsAppChatModal

@@ -3,7 +3,7 @@
 import { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, ImagePlus, Loader2, MessageCircle, X } from 'lucide-react';
-import { WHATSAPP_CAMPAIGNS, campaignParams } from '@/constants/whatsappCampaigns';
+import { WHATSAPP_CAMPAIGNS, campaignParams, campaignLink, deadlineDate } from '@/constants/whatsappCampaigns';
 
 /** The campaign most sends from here are — the app announcement to lawyers. */
 const DEFAULT_CAMPAIGN = 'app_updates_lawyer';
@@ -19,10 +19,12 @@ const DEFAULT_CAMPAIGN = 'app_updates_lawyer';
  *
  * @param {object} props
  * @param {string[]} props.ids
+ * @param {string} [props.initialCampaign]  which campaign is picked on open
+ * @param {string} [props.title]            replaces "Send to N lawyers"
  * @param {() => void} props.onClose
  */
-export default function WhatsAppCampaignModal({ ids, onClose }) {
-  const [campaign, setCampaign] = useState(DEFAULT_CAMPAIGN);
+export default function WhatsAppCampaignModal({ ids, initialCampaign, title, onClose }) {
+  const [campaign, setCampaign] = useState(initialCampaign || DEFAULT_CAMPAIGN);
   const [reason, setReason] = useState('');
   const [media, setMedia] = useState(null); // { url, filename, preview }
   const [uploading, setUploading] = useState(false);
@@ -38,7 +40,13 @@ export default function WhatsAppCampaignModal({ ids, onClose }) {
   // A text-only template rejects a header image, so the picker hides it for
   // the ones known to have none. An unlisted campaign keeps it, as before.
   const showImage = !preset || preset.image;
-  const fieldLabel = { name: 'first name', phone: 'mobile number', reason: 'reason below' };
+  const fieldLabel = {
+    name: 'first name',
+    phone: 'mobile number',
+    reason: 'reason below',
+    deadline: `deadline (${deadlineDate(campaign.trim())})`,
+    link: 'verification link',
+  };
 
   const upload = async (file) => {
     if (!file) return;
@@ -99,7 +107,7 @@ export default function WhatsAppCampaignModal({ ids, onClose }) {
           <div className="min-w-0">
             <p className="text-[11.5px] font-bold uppercase tracking-wide text-ink/45">WhatsApp campaign</p>
             <h2 className="mt-0.5 font-display text-[17px] font-bold text-ink">
-              Send to {ids.length} lawyer{ids.length === 1 ? '' : 's'}
+              {title || `Send to ${ids.length} lawyer${ids.length === 1 ? '' : 's'}`}
             </h2>
           </div>
           <button
@@ -182,7 +190,9 @@ export default function WhatsAppCampaignModal({ ids, onClose }) {
                   {preset.preview
                     .replace('{name}', 'Rahul')
                     .replace('{phone}', '9876543210')
-                    .replace('{reason}', reason.trim() || preset.reasonHint || '…')}
+                    .replace('{reason}', reason.trim() || preset.reasonHint || '…')
+                    .replace('{deadline}', deadlineDate(preset.id))
+                    .replace('{link}', campaignLink(preset.id))}
                 </p>
               )}
 
