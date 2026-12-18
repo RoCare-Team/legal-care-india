@@ -105,7 +105,9 @@ export async function sendWhatsAppCampaign({ campaign, recipients, media }) {
 
   const url = `${base.replace(/\/$/, '')}/${encodeURIComponent(campaign)}/send`;
 
-  let sent = 0;
+  // The numbers the gateway accepted, so a caller can log who was messaged —
+  // also when a later batch fails, since the earlier ones did go out.
+  const delivered = [];
   for (let i = 0; i < messages.length; i += MAX_MESSAGES) {
     const batch = messages.slice(i, i + MAX_MESSAGES);
     const res = await fetch(url, {
@@ -119,10 +121,12 @@ export async function sendWhatsAppCampaign({ campaign, recipients, media }) {
 
     if (!res.ok) {
       const detail = await res.text().catch(() => '');
-      throw new Error(`whatsapp send failed (${res.status}): ${detail.slice(0, 300)}`);
+      const err = new Error(`whatsapp send failed (${res.status}): ${detail.slice(0, 300)}`);
+      err.delivered = delivered;
+      throw err;
     }
-    sent += batch.length;
+    delivered.push(...batch.map((m) => m.destination));
   }
 
-  return { sent, skipped: '' };
+  return { sent: delivered.length, skipped: '', delivered };
 }

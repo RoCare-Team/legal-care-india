@@ -114,6 +114,27 @@ function VerifyAction({ advocate }) {
   );
 }
 
+/**
+ * How many times this lawyer has had the WhatsApp verification reminder, and
+ * when last — so a second send is a decision, not an accident.
+ */
+function ReminderHistory({ advocate }) {
+  if (advocate.verified) return null;
+  const r = advocate.whatsappSends?.[VERIFICATION_REMINDER];
+  if (!r?.count) {
+    return <p className="mt-1 text-[11px] text-ink/35">Never reminded</p>;
+  }
+  return (
+    <p
+      className="mt-1 inline-flex items-center gap-1 whitespace-nowrap rounded-md bg-amber-500/10 px-1.5 py-0.5 text-[11px] font-semibold text-amber-800"
+      title={`Verification reminder sent ${r.count} time${r.count === 1 ? '' : 's'}, last on ${formatDate(r.lastAt)}`}
+    >
+      <ShieldAlert className="h-3 w-3" aria-hidden="true" />
+      Reminded {r.count}× · {formatDate(r.lastAt)}
+    </p>
+  );
+}
+
 /** Destructive delete, kept apart from the approval controls in its own column. */
 function DeleteAction({ advocate }) {
   const router = useRouter();
@@ -163,7 +184,7 @@ function DeleteAction({ advocate }) {
  * @param {() => void} props.onClear
  * @param {() => void} props.onDone       refresh once the write lands
  */
-function BulkBar({ ids, total, onSelectAll, onClear, onDone }) {
+function BulkBar({ ids, total, history, onSelectAll, onClear, onDone }) {
   // false, or which campaign the WhatsApp dialog opens on.
   const [whatsapp, setWhatsapp] = useState(false);
   const [busy, setBusy] = useState('');
@@ -338,6 +359,8 @@ function BulkBar({ ids, total, onSelectAll, onClear, onDone }) {
         <WhatsAppCampaignModal
           ids={ids}
           initialCampaign={typeof whatsapp === 'string' ? whatsapp : undefined}
+          history={history}
+          onSent={onDone}
           onClose={() => setWhatsapp(false)}
         />
       )}
@@ -477,6 +500,12 @@ export default function AdvocatesTable({ advocates }) {
     [advocates]
   );
 
+  // Each lawyer's WhatsApp campaign history, for the send dialogs' warnings.
+  const sendHistory = useMemo(
+    () => Object.fromEntries(advocates.map((a) => [a.id, a.whatsappSends || {}])),
+    [advocates]
+  );
+
   const states = useMemo(
     () => [...new Set(advocates.map((a) => a.state).filter(Boolean))].sort(),
     [advocates]
@@ -492,7 +521,13 @@ export default function AdvocatesTable({ advocates }) {
     const term = q.trim().toLowerCase();
     return advocates.filter((a) => {
       if (status !== 'all' && a.status !== status) return false;
-      if (verification !== 'all' && a.verified !== (verification === 'verified')) return false;
+      if (verification === 'verified' && !a.verified) return false;
+      if (verification !== 'all' && verification !== 'verified') {
+        if (a.verified) return false;
+        const reminded = a.whatsappSends?.[VERIFICATION_REMINDER]?.count > 0;
+        if (verification === 'never_reminded' && reminded) return false;
+        if (verification === 'reminded' && !reminded) return false;
+      }
       if (state !== 'all' && a.state !== state) return false;
       if (field !== 'all' && !(a.specializations || []).includes(field)) return false;
       if (plan === 'expired' ? !a.plan?.lapsed : plan !== 'all' && a.plan?.id !== plan) return false;
@@ -665,7 +700,16 @@ export default function AdvocatesTable({ advocates }) {
     { key: 'plan', label: 'Plan', render: (a) => <PlanBadge plan={a.plan} /> },
     { key: 'status', label: 'Status', render: (a) => <StatusBadge status={a.status} /> },
     { key: 'action', label: 'Approval', render: (a) => <StatusAction advocate={a} /> },
-    { key: 'verify', label: 'Verified', render: (a) => <VerifyAction advocate={a} /> },
+    {
+      key: 'verify',
+      label: 'Verified',
+      render: (a) => (
+        <div>
+          <VerifyAction advocate={a} />
+          <ReminderHistory advocate={a} />
+        </div>
+      ),
+    },
     { key: 'createdAt', label: 'Joined', render: (a) => <span className="whitespace-nowrap text-ink/60">{formatDate(a.createdAt)}</span> },
     { key: 'access', label: 'Access', render: (a) => <ImpersonateButton id={a.id} name={a.name} role="advocate" /> },
     {
@@ -723,6 +767,8 @@ export default function AdvocatesTable({ advocates }) {
             { value: 'all', label: 'All lawyers' },
             { value: 'verified', label: 'Verified' },
             { value: 'unverified', label: 'Not verified' },
+            { value: 'never_reminded', label: 'Not verified · never reminded' },
+            { value: 'reminded', label: 'Not verified · reminded' },
           ]}
         />
         <FilterSelect
@@ -769,6 +815,7 @@ export default function AdvocatesTable({ advocates }) {
         <BulkBar
           ids={selectedVisible}
           total={filteredIds.length}
+          history={sendHistory}
           // Every lawyer the filters show, on every page — not just this one.
           onSelectAll={() => setSelected(new Set(filteredIds))}
           onClear={() => setSelected(new Set())}
@@ -795,6 +842,8 @@ export default function AdvocatesTable({ advocates }) {
           ids={unverifiedIds}
           initialCampaign={VERIFICATION_REMINDER}
           title={`Remind ${unverifiedIds.length} unverified lawyer${unverifiedIds.length === 1 ? '' : 's'}`}
+          history={sendHistory}
+          onSent={() => router.refresh()}
           onClose={() => setRemindAll(false)}
         />
       )}

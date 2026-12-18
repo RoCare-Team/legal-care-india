@@ -8,6 +8,7 @@ import Testimonial from '@/models/Testimonial';
 import Consultation from '@/models/Consultation';
 import Activity from '@/models/Activity';
 import ContactMessage from '@/models/ContactMessage';
+import WhatsAppCampaignSend from '@/models/WhatsAppCampaignSend';
 import { advocateRates } from '@/constants/callRates';
 import { describeDiscount } from '@/constants/discounts';
 import { settleExpiredSessions } from '@/lib/consultations';
@@ -124,9 +125,22 @@ export async function adminGetAdvocates() {
     { $sort: { createdAt: -1 } },
   ]);
 
+  // How many times each lawyer has had each WhatsApp campaign from the panel,
+  // and when last — { [advocateId]: { [campaign]: { count, lastAt } } }.
+  const sends = {};
+  const sendRows = await WhatsAppCampaignSend.aggregate([
+    { $match: { status: { $ne: 'failed' } } },
+    { $group: { _id: { a: '$advocate', c: '$campaign' }, count: { $sum: 1 }, lastAt: { $max: '$sentAt' } } },
+  ]);
+  for (const s of sendRows) {
+    const id = String(s._id.a);
+    (sends[id] ||= {})[s._id.c] = { count: s.count, lastAt: iso(s.lastAt) };
+  }
+
   return rows.map((r) => {
     const { percent, done, total } = completionOf(r._flat || {});
     return {
+      whatsappSends: sends[String(r._id)] || {},
       id: String(r._id),
       name: r.name || '',
       email: r.email || '',

@@ -3,7 +3,8 @@ import mongoose from 'mongoose';
 import { getAdminSession } from '@/lib/admin';
 import { connectDB } from '@/lib/db';
 import Advocate from '@/models/Advocate';
-import { sendWhatsAppCampaign, firstName } from '@/lib/whatsapp';
+import WhatsAppCampaignSend from '@/models/WhatsAppCampaignSend';
+import { sendWhatsAppCampaign, firstName, toWhatsAppNumber } from '@/lib/whatsapp';
 import { normalizeIndianMobile } from '@/lib/sms';
 import { campaignParams, campaignLink, deadlineDate } from '@/constants/whatsappCampaigns';
 
@@ -62,17 +63,49 @@ export async function POST(request) {
       if (field === 'link') return campaignLink(campaign);
       return firstName(a.name);
     };
-    const result = await sendWhatsAppCampaign({
-      campaign,
-      recipients: lawyers.map((a) => ({
-        phone: a.phone,
-        params: fields.map((f) => valueOf(a, f)),
-      })),
-      media: mediaUrl ? { url: mediaUrl, filename: body.media.filename || 'image' } : undefined,
-    });
-    return NextResponse.json({ ...result, selected: ids.length });
+    let result;
+    try {
+      result = await sendWhatsAppCampaign({
+        campaign,
+        recipients: lawyers.map((a) => ({
+          phone: a.phone,
+          params: fields.map((f) => valueOf(a, f)),
+        })),
+        media: mediaUrl ? { url: mediaUrl, filename: body.media.filename || 'image' } : undefined,
+      });
+    } catch (err) {
+      // Batches before the failure did go out: record them, then report.
+      await logSends({ lawyers, campaign, delivered: err.delivered, admin });
+      throw err;
+    }
+    const logged = await logSends({ lawyers, campaign, delivered: result.delivered, admin });
+    const { delivered, ...rest } = result;
+    return NextResponse.json({ ...rest, selected: ids.length, logged });
   } catch (err) {
     console.error('whatsapp campaign failed', err);
     return NextResponse.json({ error: String(err.message || 'Could not send the campaign.').slice(0, 300) }, { status: 502 });
+  }
+}
+
+/**
+ * Record one WhatsAppCampaignSend per lawyer whose number the gateway took.
+ * Two lawyers sharing a number are both logged: the one message reached both
+ * records. Never throws — a failed log must not turn a sent campaign into an
+ * error the admin would retry, messaging everyone twice.
+ */
+async function logSends({ lawyers, campaign, delivered, admin }) {
+  if (!delivered?.length) return 0;
+  const went = new Set(delivered);
+  const sentAt = new Date();
+  const docs = lawyers
+    .map((a) => ({ a, phone: toWhatsAppNumber(a.phone) }))
+    .filter(({ phone }) => phone && went.has(phone))
+    .map(({ a, phone }) => ({ advocate: a._id, campaign, phone, sentAt, sentBy: admin?.email || '' }));
+  try {
+    if (docs.length) await WhatsAppCampaignSend.insertMany(docs, { ordered: false });
+    return docs.length;
+  } catch (err) {
+    console.error('could not log whatsapp campaign sends', err);
+    return 0;
   }
 }

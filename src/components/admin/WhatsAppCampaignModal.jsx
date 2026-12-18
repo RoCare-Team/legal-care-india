@@ -2,11 +2,14 @@
 
 import { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, ImagePlus, Loader2, MessageCircle, X } from 'lucide-react';
+import { Check, History, ImagePlus, Loader2, MessageCircle, X } from 'lucide-react';
 import { WHATSAPP_CAMPAIGNS, campaignParams, campaignLink, deadlineDate } from '@/constants/whatsappCampaigns';
 
 /** The campaign most sends from here are — the app announcement to lawyers. */
 const DEFAULT_CAMPAIGN = 'app_updates_lawyer';
+
+/** A send inside this long of the last one counts as "too soon". */
+const RECENT_MS = 24 * 60 * 60 * 1000;
 
 /**
  * Send a WhatsApp template campaign to the ticked lawyers.
@@ -23,8 +26,11 @@ const DEFAULT_CAMPAIGN = 'app_updates_lawyer';
  * @param {string} [props.title]            replaces "Send to N lawyers"
  * @param {() => void} props.onClose
  */
-export default function WhatsAppCampaignModal({ ids, initialCampaign, title, onClose }) {
+export default function WhatsAppCampaignModal({ ids, initialCampaign, title, history, onSent, onClose }) {
   const [campaign, setCampaign] = useState(initialCampaign || DEFAULT_CAMPAIGN);
+  // Leave out whoever already had this template in the last day — on by
+  // default, so re-sending to the same people is a choice, not an accident.
+  const [skipRecent, setSkipRecent] = useState(true);
   const [reason, setReason] = useState('');
   const [media, setMedia] = useState(null); // { url, filename, preview }
   const [uploading, setUploading] = useState(false);
@@ -40,6 +46,21 @@ export default function WhatsAppCampaignModal({ ids, initialCampaign, title, onC
   // A text-only template rejects a header image, so the picker hides it for
   // the ones known to have none. An unlisted campaign keeps it, as before.
   const showImage = !preset || preset.image;
+
+  // Who among the chosen lawyers has had this campaign before (from the
+  // panel's own send log), and who had it within RECENT_MS.
+  const sentBefore = [];
+  const sentRecently = new Set();
+  if (history) {
+    const now = Date.now();
+    for (const id of ids) {
+      const h = history[id]?.[campaign.trim()];
+      if (!h?.count) continue;
+      sentBefore.push(h.count);
+      if (now - new Date(h.lastAt).getTime() < RECENT_MS) sentRecently.add(id);
+    }
+  }
+  const sendIds = skipRecent && sentRecently.size ? ids.filter((id) => !sentRecently.has(id)) : ids;
   const fieldLabel = {
     name: 'first name',
     phone: 'mobile number',
@@ -71,7 +92,8 @@ export default function WhatsAppCampaignModal({ ids, initialCampaign, title, onC
   };
 
   const send = async () => {
-    if (!window.confirm(`Send "${campaign}" on WhatsApp to ${ids.length} lawyer(s)?`)) return;
+    if (!sendIds.length) return;
+    if (!window.confirm(`Send "${campaign}" on WhatsApp to ${sendIds.length} lawyer(s)?`)) return;
     setError('');
     setSending(true);
     try {
@@ -79,7 +101,7 @@ export default function WhatsAppCampaignModal({ ids, initialCampaign, title, onC
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          ids,
+          ids: sendIds,
           campaign: campaign.trim(),
           reason: needsReason ? reason.trim() : undefined,
           media: media && showImage ? { url: media.url, filename: media.filename } : undefined,
@@ -91,6 +113,7 @@ export default function WhatsAppCampaignModal({ ids, initialCampaign, title, onC
         return;
       }
       setResult(data);
+      if (data.sent > 0) onSent?.();
     } catch {
       setError('Could not reach the server. Please try again.');
     } finally {
@@ -185,6 +208,33 @@ export default function WhatsAppCampaignModal({ ids, initialCampaign, title, onC
                 </label>
               )}
 
+              {sentBefore.length > 0 && (
+                <div className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2.5 text-[12.5px] text-amber-900">
+                  <p className="flex items-start gap-1.5 font-semibold">
+                    <History className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span>
+                      {sentBefore.length} of {ids.length} already had this template
+                      {' '}({sentBefore.reduce((n, c) => n + c, 0)} sends in all
+                      {Math.max(...sentBefore) > 1 ? `, up to ${Math.max(...sentBefore)}× to one lawyer` : ''}).
+                    </span>
+                  </p>
+                  {sentRecently.size > 0 && (
+                    <label className="mt-2 flex cursor-pointer items-start gap-2">
+                      <input
+                        type="checkbox"
+                        checked={skipRecent}
+                        onChange={(e) => setSkipRecent(e.target.checked)}
+                        className="mt-0.5 h-4 w-4 accent-amber-600"
+                      />
+                      <span>
+                        Skip the {sentRecently.size} who got it in the last 24 hours
+                        {skipRecent && ` (sending to ${sendIds.length})`}
+                      </span>
+                    </label>
+                  )}
+                </div>
+              )}
+
               {preset?.preview && (
                 <p className="rounded-lg bg-emerald-50 px-3 py-2.5 text-[12.5px] leading-relaxed text-emerald-900">
                   {preset.preview
@@ -262,11 +312,11 @@ export default function WhatsAppCampaignModal({ ids, initialCampaign, title, onC
             <button
               type="button"
               onClick={send}
-              disabled={busy || !campaign.trim() || (needsReason && !reason.trim())}
+              disabled={busy || !sendIds.length || !campaign.trim() || (needsReason && !reason.trim())}
               className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
             >
               {sending ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <MessageCircle className="h-4 w-4" aria-hidden="true" />}
-              Send on WhatsApp
+              Send to {sendIds.length}
             </button>
           )}
         </div>
