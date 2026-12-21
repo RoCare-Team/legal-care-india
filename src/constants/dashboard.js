@@ -2,6 +2,7 @@ import {
   LayoutDashboard, UserRound, Image as ImageIcon, Building2, Scale, Phone,
   Clock, FileBadge, Award, GraduationCap, Briefcase, Languages, ShieldCheck, Wifi,
   Share2, Settings, MessagesSquare, BadgeIndianRupee, MessageCircleMore, Wallet, IndianRupee, Landmark, Inbox, FileSearch,
+  UserCheck, // [assign-lawyer] trial feature
 } from 'lucide-react';
 
 /**
@@ -17,6 +18,7 @@ export const DASHBOARD_NAV = [
       { label: 'Messages', href: '/dashboard/messages', icon: MessageCircleMore },
       { label: 'Client Queries', href: '/dashboard/queries', icon: Inbox },
       { label: 'Document Reviews', href: '/dashboard/document-reviews', icon: FileSearch },
+      { label: 'Assigned Clients', href: '/dashboard/assigned-clients', icon: UserCheck }, // [assign-lawyer] trial feature
       { label: 'Earnings', href: '/dashboard/earnings', icon: Wallet },
       { label: 'Payouts', href: '/dashboard/payouts', icon: Landmark },
     ],
@@ -59,6 +61,7 @@ export const PROFILE_SECTIONS = [
 export const DASHBOARD_TITLES = [
   { prefix: '/dashboard/consultations', title: 'Consultations', sub: 'Requests, sessions and what each one earned' },
   { prefix: '/dashboard/document-reviews', title: 'Document Reviews', sub: 'Documents clients have asked you to review' },
+  { prefix: '/dashboard/assigned-clients', title: 'Assigned Clients', sub: 'Clients the Justiceland team gave you' }, // [assign-lawyer] trial feature
   { prefix: '/dashboard/messages', title: 'Messages', sub: 'Every client you have spoken to' },
   { prefix: '/dashboard/queries', title: 'Client Queries', sub: 'Questions posted from the website' },
   { prefix: '/dashboard/earnings', title: 'Earnings', sub: 'What you earned after JusticeLand commission' },

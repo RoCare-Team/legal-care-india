@@ -12,7 +12,7 @@ import { toWaPhone } from '@/components/admin/WhatsAppChat';
 import { VERIFICATION_REMINDER } from '@/constants/whatsappCampaigns';
 import { SearchBox, FilterSelect } from '@/components/admin/TableControls';
 import ClientPager, { useClientPages } from '@/components/admin/ClientPager';
-import { formatDate } from '@/utils/formatters';
+import { formatDate, formatDateTime } from '@/utils/formatters';
 import { advocateProfilePath } from '@/utils/advocateUrl';
 
 /** Approve / unpublish control for a single lawyer row. */
@@ -127,10 +127,10 @@ function ReminderHistory({ advocate }) {
   return (
     <p
       className="mt-1 inline-flex items-center gap-1 whitespace-nowrap rounded-md bg-amber-500/10 px-1.5 py-0.5 text-[11px] font-semibold text-amber-800"
-      title={`Verification reminder sent ${r.count} time${r.count === 1 ? '' : 's'}, last on ${formatDate(r.lastAt)}`}
+      title={`Verification reminder sent ${r.count} time${r.count === 1 ? '' : 's'}, last on ${formatDateTime(r.lastAt)}`}
     >
       <ShieldAlert className="h-3 w-3" aria-hidden="true" />
-      Reminded {r.count}× · {formatDate(r.lastAt)}
+      Reminded {r.count}× · {formatDateTime(r.lastAt)}
     </p>
   );
 }
@@ -710,7 +710,7 @@ export default function AdvocatesTable({ advocates }) {
         </div>
       ),
     },
-    { key: 'createdAt', label: 'Joined', render: (a) => <span className="whitespace-nowrap text-ink/60">{formatDate(a.createdAt)}</span> },
+    { key: 'createdAt', label: 'Joined', render: (a) => <span className="whitespace-nowrap text-ink/60">{formatDateTime(a.createdAt)}</span> },
     { key: 'access', label: 'Access', render: (a) => <ImpersonateButton id={a.id} name={a.name} role="advocate" /> },
     {
       key: 'view',

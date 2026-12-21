@@ -9,7 +9,8 @@ import ImpersonateButton from '@/components/admin/ImpersonateButton';
 import { SearchBox } from '@/components/admin/TableControls';
 import ClientPager, { useClientPages } from '@/components/admin/ClientPager';
 import WalletAdjust from '@/components/admin/WalletAdjust';
-import { formatDate } from '@/utils/formatters';
+import AssignLawyer from '@/components/admin/AssignLawyer'; // [assign-lawyer] trial feature
+import { formatDateTime } from '@/utils/formatters';
 
 /** Destructive delete, in its own column away from the Login/View controls. */
 function DeleteAction({ user }) {
@@ -51,8 +52,9 @@ function DeleteAction({ user }) {
  *
  * @param {object} props
  * @param {Array} props.users
+ * @param {Object<string, Array>} [props.assignments] [assign-lawyer] userId → live lawyer assignments
  */
-export default function UsersTable({ users }) {
+export default function UsersTable({ users, assignments = {} }) {
   const [q, setQ] = useState('');
 
   const filtered = useMemo(() => {
@@ -118,13 +120,39 @@ export default function UsersTable({ users }) {
         </span>
       ),
     },
-    { key: 'createdAt', label: 'Joined', render: (u) => <span className="whitespace-nowrap text-ink/60">{formatDate(u.createdAt)}</span> },
+    // [assign-lawyer] trial feature: which lawyer(s) this client is assigned to.
+    {
+      key: 'lawyer',
+      label: 'Lawyer',
+      render: (u) => {
+        const list = assignments[u.id] || [];
+        if (!list.length) return <span className="text-ink/30">—</span>;
+        return (
+          <div className="space-y-0.5">
+            {list.slice(0, 2).map((a, i) => (
+              <p
+                key={i}
+                className="whitespace-nowrap text-[12.5px]"
+                title={`${a.category}${a.subCategory ? ` › ${a.subCategory}` : ''} — assigned ${formatDateTime(a.assignedAt)}`}
+              >
+                <span className="font-semibold text-ink">{a.advocateName}</span>
+                <span className="text-ink/45"> · {a.subCategory || a.category}</span>
+              </p>
+            ))}
+            {list.length > 2 && <p className="text-[11px] text-ink/40">+{list.length - 2} more</p>}
+          </div>
+        );
+      },
+    },
+    { key: 'createdAt', label: 'Joined', render: (u) => <span className="whitespace-nowrap text-ink/60">{formatDateTime(u.createdAt)}</span> },
     {
       key: 'access',
       label: 'Access',
       render: (u) => (
         <div className="flex items-center gap-2 whitespace-nowrap">
           <WalletAdjust userId={u.id} name={u.name} balance={u.walletBalance || 0} />
+          {/* [assign-lawyer] trial feature */}
+          <AssignLawyer user={u} />
           <ImpersonateButton id={u.id} name={u.name} role="user" />
         </div>
       ),
