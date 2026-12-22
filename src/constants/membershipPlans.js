@@ -66,7 +66,6 @@ export const MEMBERSHIP_PLANS = [
     placement: 'Ranked above Starter lawyers in every search',
     features: [
       'Everything in Starter',
-      '10 client query credits every month',
       '5 practice areas, 10 matters and 5 cities',
       'Ranked above free listings',
       'Verified badge on your profile',
@@ -85,7 +84,6 @@ export const MEMBERSHIP_PLANS = [
     placement: 'Top of every search, above all other lawyers',
     features: [
       'Everything in Silver',
-      '25 client query credits every month',
       'Unlimited practice areas, matters and cities',
       'Top placement in search results',
       'Verified badge on your profile',
