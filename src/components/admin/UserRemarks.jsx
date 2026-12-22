@@ -1,0 +1,206 @@
+'use client';
+
+import { useCallback, useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { useRouter } from 'next/navigation';
+import { MessageSquareText, X, Loader2, Trash2, CircleAlert, Plus } from 'lucide-react';
+import { formatDateTime } from '@/utils/formatters';
+
+/**
+ * UserRemarks — the admin Users table's "Remarks" cell and its modal.
+ *
+ * The cell shows the newest remark (or "Add remark"); clicking it opens a
+ * modal with every remark, newest first, a box to add one, and delete.
+ * Remarks are internal notes about the client — never shown to them.
+ *
+ * @param {object} props
+ * @param {{id:string,name:string,phone?:string,remarksCount?:number,lastRemark?:{text:string,by:string,createdAt:string}|null}} props.user
+ */
+export default function UserRemarks({ user }) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+
+  const count = user.remarksCount || 0;
+  const last = user.lastRemark;
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        title={last ? `${last.text}\n— ${last.by}, ${formatDateTime(last.createdAt)}` : `Add a remark about ${user.name || 'this client'}`}
+        className="group flex max-w-[220px] items-start gap-1.5 rounded-lg px-1.5 py-1 text-left hover:bg-amber-500/10"
+      >
+        <MessageSquareText className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${count ? 'text-amber-600' : 'text-ink/30 group-hover:text-amber-600'}`} aria-hidden="true" />
+        {last ? (
+          <span className="min-w-0">
+            <span className="line-clamp-2 text-[12.5px] text-ink/75">{last.text}</span>
+            <span className="block text-[11px] text-ink/40">
+              {formatDateTime(last.createdAt)}{count > 1 ? ` · ${count} remarks` : ''}
+            </span>
+          </span>
+        ) : (
+          <span className="whitespace-nowrap text-[12.5px] font-semibold text-ink/40 group-hover:text-amber-700">Add remark</span>
+        )}
+      </button>
+      {mounted && open && (
+        <RemarksDialog
+          user={user}
+          onClose={(changed) => {
+            setOpen(false);
+            if (changed) router.refresh(); // update the table cell
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+function RemarksDialog({ user, onClose }) {
+  const [list, setList] = useState(null);
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [changed, setChanged] = useState(false);
+
+  const close = useCallback(() => !busy && onClose(changed), [busy, onClose, changed]);
+
+  useEffect(() => {
+    let live = true;
+    fetch(`/api/admin/users/remarks?userId=${encodeURIComponent(user.id)}`)
+      .then((r) => r.json())
+      .then((d) => live && (d.error ? (setError(d.error), setList([])) : setList(d.remarks || [])))
+      .catch(() => live && (setError('Could not load remarks.'), setList([])));
+    return () => { live = false; };
+  }, [user.id]);
+
+  useEffect(() => {
+    const onKey = (e) => e.key === 'Escape' && close();
+    document.addEventListener('keydown', onKey);
+    const { body } = document;
+    const prev = body.style.overflow;
+    body.style.overflow = 'hidden';
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      body.style.overflow = prev;
+    };
+  }, [close]);
+
+  const send = async (url, init) => {
+    setBusy(true);
+    setError('');
+    try {
+      const res = await fetch(url, init);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Could not save. Please try again.');
+      setList(data.remarks || []);
+      setChanged(true);
+      return true;
+    } catch (e) {
+      setError(e.message);
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const add = async (e) => {
+    e.preventDefault();
+    if (!text.trim()) return;
+    const ok = await send('/api/admin/users/remarks', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ userId: user.id, text }),
+    });
+    if (ok) setText('');
+  };
+
+  const remove = (r) => {
+    if (!window.confirm('Delete this remark?')) return;
+    send(`/api/admin/users/remarks?userId=${encodeURIComponent(user.id)}&id=${encodeURIComponent(r.id)}`, { method: 'DELETE' });
+  };
+
+  return createPortal(
+    <div className="fixed inset-0 z-[90] flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label={`Remarks for ${user.name || 'client'}`}>
+      <div className="absolute inset-0 bg-ink/60" onClick={close} aria-hidden="true" />
+
+      <div className="relative flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl bg-surface shadow-2xl">
+        <div className="flex items-start justify-between gap-3 border-b border-ink/8 px-5 py-4">
+          <div className="min-w-0">
+            <p className="text-[11.5px] font-bold uppercase tracking-wide text-ink/45">Remarks</p>
+            <h2 className="mt-0.5 truncate font-display text-[17px] font-bold text-ink">{user.name || 'Client'}</h2>
+            {user.phone && <p className="text-[12px] text-ink/50">{user.phone}</p>}
+          </div>
+          <button type="button" onClick={close} disabled={busy} aria-label="Close" className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-ink/50 hover:bg-ink/5 disabled:opacity-40">
+            <X className="h-4.5 w-4.5" />
+          </button>
+        </div>
+
+        <form onSubmit={add} className="border-b border-ink/8 px-5 py-4">
+          <textarea
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) add(e);
+            }}
+            rows={3}
+            maxLength={2000}
+            autoFocus
+            placeholder="e.g. Called on 22 Dec, wants a divorce lawyer in Lucknow, call back after 5 pm"
+            className="w-full rounded-lg border border-ink/12 bg-white px-3 py-2 text-[13px] text-ink outline-none focus:border-primary focus:ring-2 focus:ring-primary/15"
+          />
+          <div className="mt-2 flex items-center gap-3">
+            <span className="text-[11px] text-ink/40">Only admins see remarks. Ctrl+Enter to save.</span>
+            <button
+              type="submit"
+              disabled={busy || !text.trim()}
+              className="ml-auto inline-flex h-9 items-center gap-1.5 rounded-lg bg-primary px-3.5 text-[12.5px] font-semibold text-white hover:bg-primary-dark disabled:opacity-40"
+            >
+              {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />}
+              Add remark
+            </button>
+          </div>
+          {error && (
+            <p className="mt-2 flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-[12.5px] text-rose-700">
+              <CircleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" /> {error}
+            </p>
+          )}
+        </form>
+
+        <div className="flex-1 overflow-y-auto px-5 py-4">
+          {list === null ? (
+            <Loader2 className="mx-auto my-4 h-4 w-4 animate-spin text-ink/40" />
+          ) : list.length === 0 ? (
+            <p className="py-4 text-center text-[13px] text-ink/45">No remarks yet.</p>
+          ) : (
+            <ul className="space-y-2">
+              {list.map((r) => (
+                <li key={r.id} className="group rounded-lg border border-ink/8 bg-white px-3 py-2">
+                  <p className="whitespace-pre-wrap break-words text-[13px] text-ink/85">{r.text}</p>
+                  <div className="mt-1 flex items-center gap-2">
+                    <span className="text-[11px] text-ink/40">
+                      {formatDateTime(r.createdAt)}{r.by ? ` · ${r.by}` : ''}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => remove(r)}
+                      disabled={busy}
+                      aria-label="Delete remark"
+                      title="Delete remark"
+                      className="ml-auto grid h-6 w-6 place-items-center rounded text-ink/30 hover:bg-rose-500/10 hover:text-rose-600 disabled:opacity-40"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </div>
+    </div>,
+    document.body
+  );
+}

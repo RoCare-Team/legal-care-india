@@ -173,17 +173,24 @@ export async function adminGetUsers() {
   await connectDB();
   const rows = await User.find({})
     .sort({ createdAt: -1 })
-    .select('name email phone city walletBalance createdAt')
+    .select('name email phone city walletBalance createdAt remarks')
     .lean();
-  return rows.map((r) => ({
-    id: String(r._id),
-    name: r.name || '',
-    email: r.email || '',
-    phone: r.phone || '',
-    city: r.city || '',
-    walletBalance: r.walletBalance || 0,
-    createdAt: iso(r.createdAt),
-  }));
+  return rows.map((r) => {
+    const remarks = r.remarks || [];
+    const last = remarks[remarks.length - 1];
+    return {
+      id: String(r._id),
+      name: r.name || '',
+      email: r.email || '',
+      phone: r.phone || '',
+      city: r.city || '',
+      walletBalance: r.walletBalance || 0,
+      createdAt: iso(r.createdAt),
+      // Admin remarks: how many, and the newest one for the table cell.
+      remarksCount: remarks.length,
+      lastRemark: last ? { text: last.text || '', by: last.by || '', createdAt: iso(last.createdAt) } : null,
+    };
+  });
 }
 
 /** Map a lean Consultation doc into a compact history row for detail pages. */

@@ -48,6 +48,16 @@ const BillingAddressSchema = new Schema(
   { _id: false }
 );
 
+/** An admin's note about the client; `by` is the admin's email. */
+const RemarkSchema = new Schema(
+  {
+    text: { type: String, required: true, trim: true, maxlength: 2000 },
+    by: { type: String, default: '' },
+    createdAt: { type: Date, default: Date.now },
+  },
+  { _id: true }
+);
+
 const UserSchema = new Schema(
   {
     // Identity is the mobile number now: an account is created the first time a
@@ -95,6 +105,9 @@ const UserSchema = new Schema(
     walletTransactions: { type: [WalletTxnSchema], default: [] },
     // Prefill for the legal-services checkout; see BillingAddressSchema above.
     billingAddress: { type: BillingAddressSchema, default: () => ({}) },
+    // Admin-only notes about this client (follow-up calls, what they asked
+    // for…), newest last. Never shown to the client. See UserRemarks.jsx.
+    remarks: { type: [RemarkSchema], default: [] },
   },
   { timestamps: true }
 );

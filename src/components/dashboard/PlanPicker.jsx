@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Check, Loader2, Crown, ShieldCheck, Sparkles } from 'lucide-react';
 import { useMembershipCheckout } from '@/hooks/useMembershipCheckout';
+import FitToPlanDialog from '@/components/dashboard/FitToPlanDialog';
 import {
   MEMBERSHIP_PLANS,
   annualTotal,
@@ -34,12 +35,23 @@ import {
  *   given, called on a successful purchase INSTEAD of this page's own
  *   `returnTo`/refresh handling — SectionPlan uses it to fold the new plan
  *   straight into the setup draft, the same way the in-form upgrade modal does.
+ * @param {(lists: {areas: string[], matters: string[], cities: string[]}) => void} [props.onTrimmed]
+ *   called after the lawyer removes listings to fit a plan (FitToPlanDialog) —
+ *   SectionPlan uses it so the setup draft does not put them back on its next save.
+ *
+ * `advocate.practiceCities` and `advocate.city` are optional; when given, cities
+ * count towards whether a plan fits, as they do on save.
  */
 const ICONS = { free: ShieldCheck, professional: Sparkles, premium: Crown };
 
-export default function PlanPicker({ advocate, hideHeading = false, onUpgraded }) {
+export default function PlanPicker({ advocate, hideHeading = false, onUpgraded, onTrimmed }) {
   const router = useRouter();
   const params = useSearchParams();
+  // Lists the lawyer just trimmed here, shown at once rather than after the
+  // server data refreshes. Null = use what the page was given.
+  const [trimmed, setTrimmed] = useState(null);
+  // The plan whose "choose what to keep" dialog is open.
+  const [fitting, setFitting] = useState(null);
   // The plan just paid for, so the page can confirm it even when there is no
   // section to return to — a purchase that changes nothing on screen reads as
   // a purchase that did not happen.
@@ -77,8 +89,14 @@ export default function PlanPicker({ advocate, hideHeading = false, onUpgraded }
   const returnTo = raw.startsWith('/') && !raw.startsWith('//') ? raw : '';
 
   const current = activePlan(advocate);
-  const areasUsed = (advocate?.specializations || []).length;
-  const mattersUsed = (advocate?.subSpecializations || []).length;
+  const areaList = trimmed ? trimmed.areas : advocate?.specializations || [];
+  const matterList = trimmed ? trimmed.matters : advocate?.subSpecializations || [];
+  const cityList = trimmed ? trimmed.cities : advocate?.practiceCities || [];
+  const baseCity = String(advocate?.city || '').trim();
+  const areasUsed = areaList.length;
+  const mattersUsed = matterList.length;
+  // The base city is where they are, not one they added — never counted (same rule as the save).
+  const citiesUsed = cityList.filter((c) => String(c).trim().toLowerCase() !== baseCity.toLowerCase()).length;
 
   const expires = advocate?.planExpiresAt ? new Date(advocate.planExpiresAt) : null;
   const expiryLabel =
@@ -142,7 +160,13 @@ export default function PlanPicker({ advocate, hideHeading = false, onUpgraded }
           // offered — with the reason said out loud rather than a dead button.
           const wouldNotFit =
             (plan.areas !== null && areasUsed > plan.areas) ||
-            (plan.matters !== null && mattersUsed > plan.matters);
+            (plan.matters !== null && mattersUsed > plan.matters) ||
+            (plan.cities !== null && citiesUsed > plan.cities);
+          const overBy = [
+            plan.areas !== null && areasUsed > plan.areas ? `${areasUsed} of ${plan.areas} practice areas` : '',
+            plan.matters !== null && mattersUsed > plan.matters ? `${mattersUsed} of ${plan.matters} matters` : '',
+            plan.cities !== null && citiesUsed > plan.cities ? `${citiesUsed} of ${plan.cities} cities` : '',
+          ].filter(Boolean).join(', ');
 
           return (
             <div
@@ -217,9 +241,19 @@ export default function PlanPicker({ advocate, hideHeading = false, onUpgraded }
                     You return to Starter when your plan ends.
                   </p>
                 ) : wouldNotFit ? (
-                  <p className="rounded-xl bg-amber-50 px-3 py-2.5 text-center text-[12.5px] leading-relaxed text-amber-800">
-                    You have listed more than this plan allows. Remove some first.
-                  </p>
+                  <div>
+                    <p className="mb-2 rounded-xl bg-amber-50 px-3 py-2 text-center text-[12px] leading-relaxed text-amber-800">
+                      You have listed more than {plan.name} allows ({overBy}).
+                    </p>
+                    <button
+                      type="button"
+                      disabled={Boolean(busy)}
+                      onClick={() => setFitting(plan)}
+                      className="flex w-full items-center justify-center gap-2 rounded-xl border border-primary bg-surface py-3 text-sm font-semibold text-primary transition-colors hover:bg-primary hover:text-white disabled:opacity-60"
+                    >
+                      Choose what to keep &amp; get {plan.name}
+                    </button>
+                  </div>
                 ) : (
                   <button
                     type="button"
@@ -238,6 +272,26 @@ export default function PlanPicker({ advocate, hideHeading = false, onUpgraded }
           );
         })}
       </div>
+
+      {fitting && (
+        <FitToPlanDialog
+          plan={fitting}
+          areas={areaList}
+          matters={matterList}
+          cities={cityList}
+          baseCity={baseCity}
+          priceLabel={`₹${annualTotal(fitting.id).total.toLocaleString('en-IN')}`}
+          onClose={() => setFitting(null)}
+          onSaved={(lists, pay) => {
+            const planId = fitting.id;
+            setTrimmed(lists);
+            setFitting(null);
+            onTrimmed?.(lists);
+            router.refresh();
+            if (pay) buy(planId);
+          }}
+        />
+      )}
 
       <p className="mt-4 text-[12px] leading-relaxed text-ink/45">
         Prices include {Math.round(GST_RATE * 100)}% GST as shown. A plan runs for

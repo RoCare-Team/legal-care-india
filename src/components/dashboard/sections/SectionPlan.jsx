@@ -27,8 +27,16 @@ export default function SectionPlan({ data, set }) {
         planExpiresAt: data.planExpiresAt,
         specializations: data.services || [],
         subSpecializations: data.subServices || [],
+        practiceCities: data.practiceCities || [],
+        city: data.city || '',
       }}
       hideHeading
+      onTrimmed={(lists) => {
+        // Saved already; mirror it in the draft so the next save does not restore them.
+        set('services', lists.areas);
+        set('subServices', lists.matters);
+        set('practiceCities', lists.cities);
+      }}
       onUpgraded={(result) => {
         set('planId', result.planId);
         set('planExpiresAt', result.expiresAt || null);

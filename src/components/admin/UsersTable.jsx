@@ -10,6 +10,7 @@ import { SearchBox } from '@/components/admin/TableControls';
 import ClientPager, { useClientPages } from '@/components/admin/ClientPager';
 import WalletAdjust from '@/components/admin/WalletAdjust';
 import AssignLawyer from '@/components/admin/AssignLawyer'; // [assign-lawyer] trial feature
+import UserRemarks from '@/components/admin/UserRemarks';
 import { formatDateTime } from '@/utils/formatters';
 
 /** Destructive delete, in its own column away from the Login/View controls. */
@@ -143,6 +144,11 @@ export default function UsersTable({ users, assignments = {} }) {
           </div>
         );
       },
+    },
+    {
+      key: 'remarks',
+      label: 'Remarks',
+      render: (u) => <UserRemarks user={u} />,
     },
     { key: 'createdAt', label: 'Joined', render: (u) => <span className="whitespace-nowrap text-ink/60">{formatDateTime(u.createdAt)}</span> },
     {

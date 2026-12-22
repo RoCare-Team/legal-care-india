@@ -27,6 +27,8 @@ export default async function PlanPage() {
         planExpiresAt: advocate.planExpiresAt || null,
         specializations: advocate.specializations || [],
         subSpecializations: advocate.subSpecializations || [],
+        practiceCities: advocate.practiceCities || [],
+        city: advocate.city || '',
       }}
     />
   );
