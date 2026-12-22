@@ -69,6 +69,7 @@ export function serializeAssignment(a) {
  *   +4  sub-category is in their `subSpecializations`
  *   +3  practises in the client's city (city or practiceCities)
  *   +2  verified badge
+ *   +1  based in the client's state
  *   then online now, then years of experience.
  * With a search term: any lawyer by name, Justiceland ID, city or phone,
  * whatever their category (to assign someone the admin already has in mind).
@@ -76,7 +77,7 @@ export function serializeAssignment(a) {
  * Only `published` (approved) lawyers unless includePending is set — a pending
  * lawyer is not yet public on the site, so by default they are not offered.
  */
-export async function suggestLawyersForMatter({ category = '', subCategory = '', city = '', q = '', includePending = false } = {}) {
+export async function suggestLawyersForMatter({ category = '', subCategory = '', city = '', state = '', q = '', includePending = false } = {}) {
   await connectDB();
   const filter = includePending ? {} : { status: 'published' };
   const term = String(q || '').trim();
@@ -98,12 +99,14 @@ export async function suggestLawyersForMatter({ category = '', subCategory = '',
   // past a working lifetime as unknown (same rule as documentReviews.js).
   const years = (a) => (Number(a.experience) > 0 && Number(a.experience) <= 60 ? Number(a.experience) : 0);
   const wantCity = norm(city);
+  const wantState = norm(state);
 
   const scored = rows.map((a) => {
     const subMatch = Boolean(subCategory) && (a.subSpecializations || []).includes(subCategory);
     const cityMatch = Boolean(wantCity) && [a.city, ...(a.practiceCities || [])].some((c) => norm(c) === wantCity);
-    const score = (subMatch ? 4 : 0) + (cityMatch ? 3 : 0) + (a.verified ? 2 : 0);
-    return { a, subMatch, cityMatch, score };
+    const stateMatch = Boolean(wantState) && norm(a.state) === wantState;
+    const score = (subMatch ? 4 : 0) + (cityMatch ? 3 : 0) + (a.verified ? 2 : 0) + (stateMatch ? 1 : 0);
+    return { a, subMatch, cityMatch, stateMatch, score };
   });
 
   scored.sort(
@@ -113,7 +116,7 @@ export async function suggestLawyersForMatter({ category = '', subCategory = '',
       years(y.a) - years(x.a)
   );
 
-  return scored.slice(0, 12).map(({ a, subMatch, cityMatch }) => ({
+  return scored.slice(0, 12).map(({ a, subMatch, cityMatch, stateMatch }) => ({
     id: String(a._id),
     name: a.name || '',
     legalCareId: a.legalCareId || '',
@@ -127,7 +130,7 @@ export async function suggestLawyersForMatter({ category = '', subCategory = '',
     reasons: [
       category && (a.specializations || []).includes(category) ? category : '',
       subMatch ? subCategory : '',
-      cityMatch ? 'Same city' : '',
+      cityMatch ? 'Same city' : stateMatch ? 'Same state' : '',
     ].filter(Boolean),
   }));
 }

@@ -6,6 +6,18 @@ import { useRouter } from 'next/navigation';
 import { UserPlus, X, Loader2, Search, Circle, BadgeCheck, CircleAlert, RefreshCw, CheckCircle2, Ban } from 'lucide-react';
 import { LEGAL_SERVICE_NAMES, getSubServices } from '@/data/categories';
 import { formatDateTime } from '@/utils/formatters';
+import { STATES, STATES_CITIES, citiesForState } from '@/data/indiaLocations';
+
+// Every known city once, for the city box when no state is chosen.
+const ALL_CITIES = [...new Set(Object.values(STATES_CITIES).flat())].sort((a, b) => a.localeCompare(b));
+
+/** The state a known city belongs to ('' if unknown or ambiguous). */
+function stateOfCity(city) {
+  const c = String(city || '').trim().toLowerCase();
+  if (!c) return '';
+  const hits = STATES.filter((s) => STATES_CITIES[s].some((n) => n.toLowerCase() === c));
+  return hits.length === 1 ? hits[0] : '';
+}
 
 /**
  * [assign-lawyer] TRIAL FEATURE — branch `feature/admin-assign-lawyer`.
@@ -85,6 +97,7 @@ function AssignDialog({ user, onClose }) {
   const [sub, setSub] = useState('');
   const [note, setNote] = useState('');
   const [city, setCity] = useState(user.city || '');
+  const [state, setState] = useState(() => stateOfCity(user.city));
   // When set, the picker reassigns this live assignment instead of creating one.
   const [reassigning, setReassigning] = useState(null);
 
@@ -264,6 +277,8 @@ function AssignDialog({ user, onClose }) {
                 sub={matchSub}
                 city={city}
                 setCity={setCity}
+                state={state}
+                setState={setState}
                 busy={busy}
                 currentId={reassigning?.advocateId}
                 onPick={pick}
@@ -283,17 +298,35 @@ function AssignDialog({ user, onClose }) {
  * Suggested lawyers for the matter (best match first), or a search across all
  * lawyers by name / Justiceland ID / city / phone.
  */
-function LawyerPicker({ category, sub, city, setCity, busy, currentId, onPick }) {
+function LawyerPicker({ category, sub, city, setCity, state, setState, busy, currentId, onPick }) {
   const [q, setQ] = useState('');
   const [pending, setPending] = useState(false);
   const [list, setList] = useState(null);
+
+  // City box suggestions: the chosen state's cities, or every city.
+  const cityOptions = state ? citiesForState(state) : ALL_CITIES;
+
+  const changeState = (s) => {
+    setState(s);
+    // Drop a city that is not in the newly chosen state.
+    if (s && city && !citiesForState(s).some((n) => n.toLowerCase() === city.trim().toLowerCase())) setCity('');
+  };
+
+  const changeCity = (c) => {
+    setCity(c);
+    // Picking a known city with no state chosen fills the state in.
+    if (!state) {
+      const s = stateOfCity(c);
+      if (s) setState(s);
+    }
+  };
 
   useEffect(() => {
     let live = true;
     setList(null);
     const t = setTimeout(async () => {
       try {
-        const qs = new URLSearchParams({ category, sub: sub || '', city: city || '', q, pending: pending ? '1' : '' });
+        const qs = new URLSearchParams({ category, sub: sub || '', city: city || '', state: state || '', q, pending: pending ? '1' : '' });
         const res = await fetch(`/api/admin/assignments/lawyers?${qs}`);
         const data = await res.json();
         if (live) setList(data.lawyers || []);
@@ -302,27 +335,49 @@ function LawyerPicker({ category, sub, city, setCity, busy, currentId, onPick })
       }
     }, q || city ? 300 : 0);
     return () => { live = false; clearTimeout(t); };
-  }, [category, sub, city, q, pending]);
+  }, [category, sub, city, state, q, pending]);
 
   return (
     <div className="mt-3">
-      <div className="grid gap-2 sm:grid-cols-[1fr_160px]">
-        <div className="relative">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink/35" />
-          <input
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder="Or search any lawyer: name, ID, city, phone"
-            className="h-10 w-full rounded-lg border border-ink/12 bg-white pl-9 pr-3 text-[13px] outline-none focus:border-primary"
-          />
-        </div>
+      <div className="relative">
+        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink/35" />
         <input
-          value={city}
-          onChange={(e) => setCity(e.target.value)}
-          placeholder="Client city"
-          title="Lawyers in this city are ranked higher"
-          className="h-10 w-full rounded-lg border border-ink/12 bg-white px-3 text-[13px] outline-none focus:border-primary"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder="Or search any lawyer: name, ID, city, phone"
+          className="h-10 w-full rounded-lg border border-ink/12 bg-white pl-9 pr-3 text-[13px] outline-none focus:border-primary"
         />
+      </div>
+      <div className="mt-2 grid gap-2 sm:grid-cols-2">
+        <select
+          value={state}
+          onChange={(e) => changeState(e.target.value)}
+          aria-label="Client state"
+          title="Lawyers in this state are ranked higher"
+          className="h-10 w-full rounded-lg border border-ink/12 bg-white px-3 text-[13px] outline-none focus:border-primary"
+        >
+          <option value="">Client state (any)</option>
+          {STATES.map((s) => <option key={s} value={s}>{s}</option>)}
+        </select>
+        <div className="relative">
+          <input
+            value={city}
+            onChange={(e) => changeCity(e.target.value)}
+            list="assign-lawyer-cities"
+            placeholder={state ? `Client city in ${state} — type or pick` : 'Client city — type or pick'}
+            aria-label="Client city"
+            title="Lawyers in this city are ranked higher"
+            className="h-10 w-full rounded-lg border border-ink/12 bg-white px-3 pr-8 text-[13px] outline-none focus:border-primary"
+          />
+          {city && (
+            <button type="button" onClick={() => setCity('')} aria-label="Clear city" className="absolute right-2 top-1/2 grid h-6 w-6 -translate-y-1/2 place-items-center rounded text-ink/40 hover:bg-ink/5">
+              <X className="h-3.5 w-3.5" />
+            </button>
+          )}
+          <datalist id="assign-lawyer-cities">
+            {cityOptions.map((c) => <option key={c} value={c} />)}
+          </datalist>
+        </div>
       </div>
       <label className="mt-2 inline-flex items-center gap-2 text-[12px] text-ink/60">
         <input type="checkbox" checked={pending} onChange={(e) => setPending(e.target.checked)} />

@@ -19,6 +19,7 @@ export async function GET(request) {
     category: p.get('category') || '',
     subCategory: p.get('sub') || '',
     city: p.get('city') || '',
+    state: p.get('state') || '',
     q: p.get('q') || '',
     includePending: p.get('pending') === '1',
   });
