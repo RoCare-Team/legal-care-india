@@ -58,9 +58,28 @@ export default function UserRemarks({ user }) {
   );
 }
 
+/**
+ * One-tap call outcomes. `note: true` (the dot) marks outcomes worth a line
+ * of detail too — who, what, when — though the note stays optional.
+ */
+const QUICK_REMARKS = [
+  { label: 'Call not picked' },
+  { label: 'Not interested', note: true },
+  { label: 'Interested', note: true },
+  { label: 'Call back later', note: true },
+  { label: 'Wrong number' },
+  { label: 'Switched off' },
+  { label: 'Details shared', note: true },
+  { label: 'Meeting scheduled', note: true },
+];
+
+/** A typed-only remark must be at least this long; picking a chip waives it. */
+const MIN_NOTE = 20;
+
 function RemarksDialog({ user, onClose }) {
   const [list, setList] = useState(null);
   const [text, setText] = useState('');
+  const [picked, setPicked] = useState([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [changed, setChanged] = useState(false);
@@ -106,15 +125,28 @@ function RemarksDialog({ user, onClose }) {
     }
   };
 
+  const note = text.trim();
+  const short = picked.length === 0 && note.length < MIN_NOTE;
+  const canSave = !busy && !short;
+
+  const toggle = (label) =>
+    setPicked((p) => (p.includes(label) ? p.filter((l) => l !== label) : [...p, label]));
+
   const add = async (e) => {
     e.preventDefault();
-    if (!text.trim()) return;
+    if (!canSave) return;
+    // Keep the chips in the order they are listed, then the free-text note.
+    const tags = QUICK_REMARKS.map((q) => q.label).filter((l) => picked.includes(l)).join(', ');
+    const full = tags && note ? `${tags} — ${note}` : tags || note;
     const ok = await send('/api/admin/users/remarks', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ userId: user.id, text }),
+      body: JSON.stringify({ userId: user.id, text: full }),
     });
-    if (ok) setText('');
+    if (ok) {
+      setText('');
+      setPicked([]);
+    }
   };
 
   const remove = (r) => {
@@ -139,6 +171,34 @@ function RemarksDialog({ user, onClose }) {
         </div>
 
         <form onSubmit={add} className="border-b border-ink/8 px-5 py-4">
+          <div className="mb-2 flex items-baseline justify-between gap-3">
+            <p className="text-[11.5px] font-bold uppercase tracking-wide text-ink/45">Quick remarks</p>
+            <p className="text-[11px] text-ink/40">Tap to pick one or more</p>
+          </div>
+          <div className="mb-3 flex flex-wrap gap-1.5" role="group" aria-label="Quick remarks">
+            {QUICK_REMARKS.map((q) => {
+              const on = picked.includes(q.label);
+              return (
+                <button
+                  key={q.label}
+                  type="button"
+                  onClick={() => toggle(q.label)}
+                  aria-pressed={on}
+                  title={q.note ? 'Worth adding a short note below too' : undefined}
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[12.5px] font-semibold transition-colors ${
+                    on
+                      ? 'border-primary bg-primary text-white'
+                      : 'border-ink/12 bg-white text-ink/75 hover:border-primary/40 hover:bg-primary/5'
+                  }`}
+                >
+                  {q.label}
+                  {q.note && (
+                    <span className={`h-1.5 w-1.5 rounded-full ${on ? 'bg-white/80' : 'bg-amber-500'}`} aria-hidden="true" />
+                  )}
+                </button>
+              );
+            })}
+          </div>
           <textarea
             value={text}
             onChange={(e) => setText(e.target.value)}
@@ -146,16 +206,27 @@ function RemarksDialog({ user, onClose }) {
               if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) add(e);
             }}
             rows={3}
-            maxLength={2000}
+            maxLength={1800}
             autoFocus
-            placeholder="e.g. Called on 22 Dec, wants a divorce lawyer in Lucknow, call back after 5 pm"
+            placeholder={
+              picked.length
+                ? 'Add details (optional), e.g. wants a divorce lawyer in Lucknow, call back after 5 pm'
+                : 'What actually happened on the call... (optional if you picked one above)'
+            }
             className="w-full rounded-lg border border-ink/12 bg-white px-3 py-2 text-[13px] text-ink outline-none focus:border-primary focus:ring-2 focus:ring-primary/15"
           />
+          {short && (
+            <p className="mt-1 text-[11.5px] font-medium text-ink/55">
+              {note.length === 0
+                ? `Pick an option above, or write at least ${MIN_NOTE} characters.`
+                : `${MIN_NOTE - note.length} more character${MIN_NOTE - note.length === 1 ? '' : 's'} needed — ${MIN_NOTE} is the minimum, or pick one of the options above instead.`}
+            </p>
+          )}
           <div className="mt-2 flex items-center gap-3">
             <span className="text-[11px] text-ink/40">Only admins see remarks. Ctrl+Enter to save.</span>
             <button
               type="submit"
-              disabled={busy || !text.trim()}
+              disabled={!canSave}
               className="ml-auto inline-flex h-9 items-center gap-1.5 rounded-lg bg-primary px-3.5 text-[12.5px] font-semibold text-white hover:bg-primary-dark disabled:opacity-40"
             >
               {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />}
