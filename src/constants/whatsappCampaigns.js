@@ -41,6 +41,16 @@ export const WHATSAPP_CAMPAIGNS = [
     preview:
       'Hello {name}, Your Justiceland lawyer account registered with mobile number {phone} is currently pending verification. Please complete your profile and account verification by {deadline}. … Complete your verification here: {link}',
   },
+  {
+    // Plan details for a lawyer who asked about them (on a call or in chat).
+    // Text-only template, so no header image.
+    id: 'berifo',
+    label: 'Membership plans (Silver / Gold details)',
+    params: ['name', 'link'],
+    link: 'https://www.justiceland.online/pricing',
+    preview:
+      'Hello {name}, As per your request, the subscription details for your Justiceland lawyer profile are provided below: Silver Plan – ₹2,388/year … Gold Plan – ₹5,988/year … Requested subscription details: {link}',
+  },
 ];
 
 /**
@@ -53,6 +63,9 @@ export function deadlineDate(id, from = new Date()) {
     day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata',
   });
 }
+
+/** The Silver / Gold plan details — what the Lawyers page's "Send plans" button sends. */
+export const MEMBERSHIP_PLANS_CAMPAIGN = 'berifo';
 
 /** The verification reminder — what the Lawyers page's reminder buttons send. */
 export const VERIFICATION_REMINDER = 'lawyer_verification_reminder';

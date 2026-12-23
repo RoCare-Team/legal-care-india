@@ -3,13 +3,13 @@
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Phone, Mail, MapPin, BadgeCheck, ExternalLink, ChevronRight, Check, EyeOff, Loader2, Trash2, ShieldCheck, ShieldOff, ShieldAlert, X, MessageCircle } from 'lucide-react';
+import { Phone, Mail, MapPin, BadgeCheck, ExternalLink, ChevronRight, Check, EyeOff, Loader2, Trash2, ShieldCheck, ShieldOff, ShieldAlert, X, MessageCircle, Crown } from 'lucide-react';
 import DataTable, { AdminAvatar } from '@/components/admin/DataTable';
 import ImpersonateButton from '@/components/admin/ImpersonateButton';
 import WhatsAppCampaignModal from '@/components/admin/WhatsAppCampaignModal';
 import WhatsAppChatModal from '@/components/admin/WhatsAppChatModal';
 import { toWaPhone } from '@/components/admin/WhatsAppChat';
-import { VERIFICATION_REMINDER } from '@/constants/whatsappCampaigns';
+import { VERIFICATION_REMINDER, MEMBERSHIP_PLANS_CAMPAIGN } from '@/constants/whatsappCampaigns';
 import { SearchBox, FilterSelect } from '@/components/admin/TableControls';
 import ClientPager, { useClientPages } from '@/components/admin/ClientPager';
 import { formatDate, formatDateTime } from '@/utils/formatters';
@@ -335,6 +335,16 @@ function BulkBar({ ids, total, history, onSelectAll, onClear, onDone }) {
           <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" />
           Verification reminder
         </button>
+        <button
+          type="button"
+          disabled={Boolean(busy)}
+          onClick={() => setWhatsapp(MEMBERSHIP_PLANS_CAMPAIGN)}
+          title={`Send the Silver / Gold plan details on WhatsApp to the ${ids.length} selected lawyer(s)`}
+          className="inline-flex items-center gap-1.5 rounded-lg bg-violet-500/15 px-3 py-1.5 text-xs font-semibold text-violet-800 transition-colors hover:bg-violet-500/25 disabled:opacity-50"
+        >
+          <Crown className="h-3.5 w-3.5" aria-hidden="true" />
+          Send plans
+        </button>
 
         <button
           type="button"
@@ -491,6 +501,8 @@ export default function AdvocatesTable({ advocates }) {
   const [chatWith, setChatWith] = useState(null);
   // Whether the "remind every unverified lawyer" dialog is open.
   const [remindAll, setRemindAll] = useState(false);
+  // Who the "Send plans" dialog is sending to (lawyer ids), or null when shut.
+  const [plansTo, setPlansTo] = useState(null);
 
   // Every lawyer without the verified badge who has a number WhatsApp can
   // reach — across all pages and regardless of the filters on screen, since
@@ -564,6 +576,14 @@ export default function AdvocatesTable({ advocates }) {
     () => filteredIds.filter((id) => selected.has(id)),
     [filteredIds, selected]
   );
+  // "Send plans" at the top goes to the ticked lawyers when any are ticked,
+  // otherwise to every lawyer the filters show — only those WhatsApp can reach.
+  const waReachable = useMemo(
+    () => new Set(advocates.filter((a) => toWaPhone(a.phone)).map((a) => a.id)),
+    [advocates]
+  );
+  const plansTargets = (selectedVisible.length ? selectedVisible : filteredIds).filter((id) => waReachable.has(id));
+
   const tickedOnPage = visibleIds.filter((id) => selected.has(id)).length;
   const allVisibleTicked = visibleIds.length > 0 && tickedOnPage === visibleIds.length;
 
@@ -645,6 +665,17 @@ export default function AdvocatesTable({ advocates }) {
             >
               <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
               WhatsApp chat
+            </button>
+          )}
+          {toWaPhone(a.phone) && (
+            <button
+              type="button"
+              onClick={() => setPlansTo([a.id])}
+              title={`Send the Silver / Gold plan details to ${a.name} on WhatsApp`}
+              className="flex w-fit items-center gap-1 rounded-md border border-violet-200 bg-violet-50 px-2 py-0.5 text-[11.5px] font-semibold text-violet-700 hover:bg-violet-100"
+            >
+              <Crown className="h-3.5 w-3.5" aria-hidden="true" />
+              Send plans
             </button>
           )}
         </div>
@@ -809,6 +840,21 @@ export default function AdvocatesTable({ advocates }) {
             Remind all unverified ({unverifiedIds.length})
           </button>
         )}
+        {plansTargets.length > 0 && (
+          <button
+            type="button"
+            onClick={() => setPlansTo(plansTargets)}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-violet-600 px-3.5 py-2 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-violet-700"
+            title={
+              selectedVisible.length
+                ? 'Send the Silver / Gold plan details to the ticked lawyers'
+                : 'Send the Silver / Gold plan details to every lawyer shown — tick lawyers first to send to just them'
+            }
+          >
+            <Crown className="h-4 w-4" aria-hidden="true" />
+            Send plans ({plansTargets.length}{selectedVisible.length ? ' selected' : ''})
+          </button>
+        )}
       </div>
 
       {selectedVisible.length > 0 && (
@@ -845,6 +891,17 @@ export default function AdvocatesTable({ advocates }) {
           history={sendHistory}
           onSent={() => router.refresh()}
           onClose={() => setRemindAll(false)}
+        />
+      )}
+
+      {plansTo && (
+        <WhatsAppCampaignModal
+          ids={plansTo}
+          initialCampaign={MEMBERSHIP_PLANS_CAMPAIGN}
+          title={`Send plans to ${plansTo.length} lawyer${plansTo.length === 1 ? '' : 's'}`}
+          history={sendHistory}
+          onSent={() => router.refresh()}
+          onClose={() => setPlansTo(null)}
         />
       )}
 
