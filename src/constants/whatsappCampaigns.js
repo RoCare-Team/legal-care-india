@@ -44,12 +44,12 @@ export const WHATSAPP_CAMPAIGNS = [
   {
     // Plan details for a lawyer who asked about them (on a call or in chat).
     // Text-only template, so no header image.
-    id: 'copy_of_berifo_2',
+    id: 'copy_of_copy_of_berifo_2',
     label: 'Membership plans (Silver / Gold details)',
     params: ['name', 'link'],
     link: 'https://www.justiceland.online/pricing',
     preview:
-      'Hello {name}, As per your request, the subscription details for your Justiceland lawyer profile are provided below: Silver Plan – ₹2,388/year (access to 10 client queries per month) … Gold Plan – ₹5,988/year (access to 25 client queries per month) … Requested subscription details: {link}',
+      'Hello {name}, As per your request, the subscription details for your Justiceland lawyer profile are provided below: Silver Plan – ₹2,818/year (access to 10 client queries per month) … Gold Plan – ₹7,066/year (access to 25 client queries per month) … Requested subscription details: {link}',
   },
 ];
 
@@ -65,7 +65,7 @@ export function deadlineDate(id, from = new Date()) {
 }
 
 /** The Silver / Gold plan details — what the Lawyers page's "Send plans" button sends. */
-export const MEMBERSHIP_PLANS_CAMPAIGN = 'copy_of_berifo_2';
+export const MEMBERSHIP_PLANS_CAMPAIGN = 'copy_of_copy_of_berifo_2';
 
 /** The verification reminder — what the Lawyers page's reminder buttons send. */
 export const VERIFICATION_REMINDER = 'lawyer_verification_reminder';
