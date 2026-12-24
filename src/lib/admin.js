@@ -83,7 +83,9 @@ export async function adminGetAdvocates() {
   // photographs included — and blows the 32 MB in-memory sort limit at this
   // collection's size, taking the admin list down with a server error. Reduce
   // to `_flat`, drop the heavy fields, and only then sort.
-  const rows = await Advocate.aggregate([
+  // Both reads start together: they are independent, and run back to back
+  // they were the bulk of the Lawyers page's load time.
+  const rowsQuery = Advocate.aggregate([
     {
       $addFields: {
         _flat: {
@@ -127,15 +129,17 @@ export async function adminGetAdvocates() {
       },
     },
     { $sort: { createdAt: -1 } },
-  ]);
+  ]).exec();
 
   // How many times each lawyer has had each WhatsApp campaign from the panel,
   // and when last — { [advocateId]: { [campaign]: { count, lastAt } } }.
-  const sends = {};
-  const sendRows = await WhatsAppCampaignSend.aggregate([
+  const sendsQuery = WhatsAppCampaignSend.aggregate([
     { $match: { status: { $ne: 'failed' } } },
     { $group: { _id: { a: '$advocate', c: '$campaign' }, count: { $sum: 1 }, lastAt: { $max: '$sentAt' } } },
-  ]);
+  ]).exec();
+
+  const [rows, sendRows] = await Promise.all([rowsQuery, sendsQuery]);
+  const sends = {};
   for (const s of sendRows) {
     const id = String(s._id.a);
     (sends[id] ||= {})[s._id.c] = { count: s.count, lastAt: iso(s.lastAt) };
