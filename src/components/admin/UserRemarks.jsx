@@ -13,10 +13,14 @@ import { formatDateTime } from '@/utils/formatters';
  * modal with every remark, newest first, a box to add one, and delete.
  * Remarks are internal notes about the client — never shown to them.
  *
+ * Used for lawyers too: pass `endpoint` and `idParam` for the lawyers' route.
+ *
  * @param {object} props
  * @param {{id:string,name:string,phone?:string,remarksCount?:number,lastRemark?:{text:string,by:string,createdAt:string}|null}} props.user
+ * @param {string} [props.endpoint]  the remarks API, default the clients' one
+ * @param {string} [props.idParam]   the field naming the record for that API
  */
-export default function UserRemarks({ user }) {
+export default function UserRemarks({ user, endpoint = '/api/admin/users/remarks', idParam = 'userId' }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
@@ -48,6 +52,8 @@ export default function UserRemarks({ user }) {
       {mounted && open && (
         <RemarksDialog
           user={user}
+          endpoint={endpoint}
+          idParam={idParam}
           onClose={(changed) => {
             setOpen(false);
             if (changed) router.refresh(); // update the table cell
@@ -76,7 +82,7 @@ const QUICK_REMARKS = [
 /** A typed-only remark must be at least this long; picking a chip waives it. */
 const MIN_NOTE = 20;
 
-function RemarksDialog({ user, onClose }) {
+function RemarksDialog({ user, endpoint, idParam, onClose }) {
   const [list, setList] = useState(null);
   const [text, setText] = useState('');
   const [picked, setPicked] = useState([]);
@@ -88,12 +94,12 @@ function RemarksDialog({ user, onClose }) {
 
   useEffect(() => {
     let live = true;
-    fetch(`/api/admin/users/remarks?userId=${encodeURIComponent(user.id)}`)
+    fetch(`${endpoint}?${idParam}=${encodeURIComponent(user.id)}`)
       .then((r) => r.json())
       .then((d) => live && (d.error ? (setError(d.error), setList([])) : setList(d.remarks || [])))
       .catch(() => live && (setError('Could not load remarks.'), setList([])));
     return () => { live = false; };
-  }, [user.id]);
+  }, [user.id, endpoint, idParam]);
 
   useEffect(() => {
     const onKey = (e) => e.key === 'Escape' && close();
@@ -138,10 +144,10 @@ function RemarksDialog({ user, onClose }) {
     // Keep the chips in the order they are listed, then the free-text note.
     const tags = QUICK_REMARKS.map((q) => q.label).filter((l) => picked.includes(l)).join(', ');
     const full = tags && note ? `${tags} — ${note}` : tags || note;
-    const ok = await send('/api/admin/users/remarks', {
+    const ok = await send(endpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ userId: user.id, text: full }),
+      body: JSON.stringify({ [idParam]: user.id, text: full }),
     });
     if (ok) {
       setText('');
@@ -151,7 +157,7 @@ function RemarksDialog({ user, onClose }) {
 
   const remove = (r) => {
     if (!window.confirm('Delete this remark?')) return;
-    send(`/api/admin/users/remarks?userId=${encodeURIComponent(user.id)}&id=${encodeURIComponent(r.id)}`, { method: 'DELETE' });
+    send(`${endpoint}?${idParam}=${encodeURIComponent(user.id)}&id=${encodeURIComponent(r.id)}`, { method: 'DELETE' });
   };
 
   return createPortal(

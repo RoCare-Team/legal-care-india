@@ -9,6 +9,7 @@ import { AdminAvatar } from '@/components/admin/DataTable';
 import AdvocatePhoneEditor from '@/components/admin/AdvocatePhoneEditor';
 import AdvocatePlanManager from '@/components/admin/AdvocatePlanManager';
 import AdminDeleteButton from '@/components/admin/AdminDeleteButton';
+import AdvocateQuickActions from '@/components/admin/AdvocateQuickActions';
 import {
   DetailBack, InfoCard, InfoRow, StatTile, ConsultationList, WalletList,
 } from '@/components/admin/DetailKit';
@@ -75,6 +76,7 @@ export default async function AdminAdvocateDetailPage({ params }) {
             <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
             View profile
           </Link>
+          <AdvocateQuickActions advocate={{ id, status: adv.status, verified: Boolean(adv.verified) }} />
           <AdminDeleteButton kind="advocate" id={id} name={adv.name} />
         </div>
       </div>

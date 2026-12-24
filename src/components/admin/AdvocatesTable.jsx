@@ -8,6 +8,7 @@ import DataTable, { AdminAvatar } from '@/components/admin/DataTable';
 import ImpersonateButton from '@/components/admin/ImpersonateButton';
 import WhatsAppCampaignModal from '@/components/admin/WhatsAppCampaignModal';
 import WhatsAppChatModal from '@/components/admin/WhatsAppChatModal';
+import UserRemarks from '@/components/admin/UserRemarks';
 import { toWaPhone } from '@/components/admin/WhatsAppChat';
 import { VERIFICATION_REMINDER, MEMBERSHIP_PLANS_CAMPAIGN } from '@/constants/whatsappCampaigns';
 import { SearchBox, FilterSelect } from '@/components/admin/TableControls';
@@ -741,6 +742,11 @@ export default function AdvocatesTable({ advocates }) {
         </div>
       ),
     },
+    {
+      key: 'remarks',
+      label: 'Remarks',
+      render: (a) => <UserRemarks user={a} endpoint="/api/admin/advocates/remarks" idParam="advocateId" />,
+    },
     { key: 'createdAt', label: 'Joined', render: (a) => <span className="whitespace-nowrap text-ink/60">{formatDateTime(a.createdAt)}</span> },
     { key: 'access', label: 'Access', render: (a) => <ImpersonateButton id={a.id} name={a.name} role="advocate" /> },
     {
@@ -795,8 +801,8 @@ export default function AdvocatesTable({ advocates }) {
           onChange={setVerification}
           label="Verification"
           options={[
-            { value: 'all', label: 'All lawyers' },
-            { value: 'verified', label: 'Verified' },
+            { value: 'all', label: 'Verified + not verified' },
+            { value: 'verified', label: 'Verified only' },
             { value: 'unverified', label: 'Not verified' },
             { value: 'never_reminded', label: 'Not verified · never reminded' },
             { value: 'reminded', label: 'Not verified · reminded' },

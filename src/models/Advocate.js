@@ -429,6 +429,24 @@ const AdvocateSchema = new Schema(
       ],
       default: [],
     },
+    // Admin-only notes about this lawyer (call outcomes, what was agreed…),
+    // newest last. Never shown to the lawyer or the public: `select: false`
+    // keeps them out of every query that does not ask for them by name
+    // (`.select('+remarks')`). See AdminRemarks.jsx.
+    remarks: {
+      type: [
+        new Schema(
+          {
+            text: { type: String, required: true, trim: true, maxlength: 2000 },
+            by: { type: String, default: '' },
+            createdAt: { type: Date, default: Date.now },
+          },
+          { _id: true }
+        ),
+      ],
+      default: [],
+      select: false,
+    },
   },
   { timestamps: true }
 );

@@ -120,6 +120,10 @@ export async function adminGetAdvocates() {
         name: 1, email: 1, phone: 1, city: 1, state: 1, legalCareId: 1, slug: 1,
         status: 1, verified: 1, specializations: 1, consultationFee: 1,
         experience: 1, createdAt: 1, _flat: 1, planId: 1, planExpiresAt: 1,
+        // Admin remarks: how many, and only the newest — the rest stay in the
+        // database until the remarks dialog asks for them.
+        remarksCount: { $size: { $ifNull: ['$remarks', []] } },
+        lastRemark: { $arrayElemAt: [{ $ifNull: ['$remarks', []] }, -1] },
       },
     },
     { $sort: { createdAt: -1 } },
@@ -156,6 +160,10 @@ export async function adminGetAdvocates() {
       experience: r.experience || 0,
       createdAt: iso(r.createdAt),
       completion: { percent, done, total },
+      remarksCount: r.remarksCount || 0,
+      lastRemark: r.lastRemark
+        ? { text: r.lastRemark.text || '', by: r.lastRemark.by || '', createdAt: iso(r.lastRemark.createdAt) }
+        : null,
       plan: {
         id: activePlan(r).id,
         name: activePlan(r).name,
